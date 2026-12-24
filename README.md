@@ -1,0 +1,83 @@
+# Anonimizador
+
+Quita los datos personales de documentos de trabajo (nóminas, vidas laborales, modelos de la AEAT, informes mercantiles, registros de jornada, fotos y capturas…) **sin que salgan del ordenador**, para poder analizarlos después con Claude, ChatGPT u otra IA.
+
+- `PEREZ GARCIA, LUCIA` → `[PERSONA_7]`
+- `12345678Z` → `[DNI_3]`
+- `TALLERES EJEMPLO S.L.` → `[EMPRESA_2]`
+
+La misma persona lleva **la misma etiqueta en todos los documentos del caso**, así que la IA puede cruzar nóminas, vida laboral y registro de jornada sin saber quién es nadie. Una tabla privada, guardada solo en tu ordenador, permite volver a poner los nombres reales en la respuesta.
+
+Todo funciona en local con modelos gratuitos ([Ollama](https://ollama.com)). Solo hace falta internet la primera vez, para descargarlos.
+
+## Cómo se usa
+
+1. Haz doble clic en **`iniciar.bat`** (Windows) o **`iniciar.command`** (Mac). Se abre el navegador.
+2. **Arrastra todos los documentos del caso** a la ventana y pulsa **Anonimizar**. Verás una barra de progreso con el tiempo que queda.
+3. **Lee el recuadro amarillo** y revisa el texto. Después pulsa **Copiar todo el caso** y pégalo en la IA.
+4. Cuando la IA responda, ve a **2. Recuperar nombres**, pega la respuesta y te devuelve el texto con los nombres reales. **Ese texto ya no se puede pegar en ninguna IA.**
+
+Los casos se guardan en `Anonimizador/casos` dentro de tu carpeta de usuario:
+- `salida/`: lo anonimizado, lo único que se puede compartir.
+- `privado/`: la tabla de etiquetas y los nombres originales de los archivos. **No compartir nunca.**
+
+## Lo que tienes que saber
+
+1. **Revisa siempre el resultado antes de enviarlo.** Funciona muy bien, pero no es infalible, sobre todo con letra a mano.
+2. **Quita** nombres, DNI/NIE, NAF, CCC, CIF, IBAN, teléfonos, emails, calles y códigos postales. **No siempre quita** pueblos, nacionalidades ni datos sensibles que no son nombres (violencia de género, asilo, salud…). Junto con un pueblo pequeño y unas fechas pueden identificar a alguien. Esos casos mejor no subirlos a ninguna IA.
+3. Los importes, fechas, horas y conceptos **se mantienen**, que es lo que la IA necesita para analizar.
+4. Los archivos se renombran (`documento_01.txt`…), porque los nombres de archivo a menudo llevan el nombre o el DNI.
+5. **Consúltalo antes con el Delegado de Protección de Datos.** Los datos seudonimizados siguen siendo datos personales según el RGPD, y existe el deber de sigilo.
+
+## Tiempos orientativos
+
+En un portátil con 32 GB de memoria (Intel Core Ultra / AMD Ryzen AI):
+- PDFs con texto (nóminas, 347, vida laboral): 1–3 min por caso
+- Cada página escaneada o foto: ~1 min más. La opción *Lectura rápida* lo reduce a la mitad, pero no la uses si hay letra a mano.
+
+Requisitos: **16 GB de memoria como mínimo, 24–32 GB recomendado**, unos 15 GB de disco. En Windows, evita los portátiles con Snapdragon (ARM).
+
+## Resultados de la prueba
+
+Probado con 28 documentos reales (unos 1.030 datos personales, revisados a mano):
+
+| Detección | Nombres quitados | Todos los datos |
+|---|---|---|
+| Solo reglas | 1 % | 67 % |
+| Reglas + GLiNER | 96,9 % | 98,8 % |
+| **Reglas + GLiNER + Qwen 3.5 4B** (la configuración por defecto) | **100 %** | **99,8 %** |
+
+| OCR (escaneos) | Velocidad | Letra a mano |
+|---|---|---|
+| **Qwen 3.5 9B** (por defecto) | ~33 s/página | ✅ correcta |
+| GLM-OCR (*lectura rápida*) | ~15 s/página | ❌ se inventa horas |
+
+Los modelos más grandes (Qwen 3.5 9B y Gemma 4 12B como detectores) no detectaban mejor y tardaban el doble.
+
+---
+
+## Para desarrolladores
+
+```
+documento ─► texto (capa PDF / Excel / Word) u OCR con un modelo de visión (Ollama)
+          ─► detección: reglas + GLiNER2-PII + LLM pequeño (solo enumera entidades, nunca reescribe)
+          ─► registro común del caso: etiquetas consistentes, todas las variantes del nombre
+          ─► sustitución ─► comprobación final ─► salida/ + privado/
+```
+
+- `anonimizador/core.py`: detectores y `Registry` (etiquetas y sustitución)
+- `anonimizador/extract.py`: lectura de archivos y OCR
+- `anonimizador/pipeline.py`: el proceso completo, con progreso ponderado
+- `anonimizador/web.py` + `static/index.html`: la app local (Flask, solo escucha en `127.0.0.1`)
+- `tools/evaluate.py`: mide fugas contra un fichero de verdad propio (que **no** se sube al repositorio)
+
+```bash
+uv sync --python 3.12 --extra dev
+uv run pytest
+uv run anonimizador CARPETA --salida /tmp/caso1     # línea de comandos
+uv run anonimizador-web                              # la app
+```
+
+Privacidad: GLiNER se ejecuta en local (`gliner2[local]`) y la app arranca con `HF_HUB_OFFLINE=1`, así que no descarga nada en tiempo de ejecución. Ollama escucha solo en local. **No subas nunca documentos reales, salidas ni ficheros de verdad al repositorio**: el `.gitignore` los excluye.
+
+Licencia MIT.

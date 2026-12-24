@@ -1,0 +1,284 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Anonimizador</title>
+<style>
+  :root {
+    --bg: #f6f5f2; --card: #fff; --ink: #1f2328; --muted: #656d76; --line: #e3e1dc;
+    --accent: #2f6f5e; --accent-ink: #fff; --accent-soft: #e5f0ec;
+    --warn-bg: #fff6dd; --warn-line: #e8c96a; --err: #b3261e; --ok: #2f6f5e;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background: var(--bg); color: var(--ink); }
+  main { max-width: 920px; margin: 0 auto; padding: 28px 20px 60px; }
+  header { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 6px; }
+  h1 { font-size: 24px; margin: 0; letter-spacing: -0.01em; }
+  .sub { color: var(--muted); margin: 0 0 22px; }
+  .pill { font-size: 13px; padding: 4px 10px; border-radius: 999px; background: var(--accent-soft); color: var(--ok); white-space: nowrap; }
+  .pill.bad { background: #fde8e6; color: var(--err); }
+  .tabs { display: flex; gap: 4px; margin-bottom: 16px; }
+  .tab { border: 0; background: none; padding: 8px 14px; border-radius: 8px; font: inherit; color: var(--muted); cursor: pointer; }
+  .tab.on { background: var(--card); color: var(--ink); box-shadow: 0 0 0 1px var(--line); font-weight: 600; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 20px; margin-bottom: 16px; }
+  .drop { border: 2px dashed #c9c6bf; border-radius: 12px; padding: 38px 16px; text-align: center; cursor: pointer; transition: .15s; }
+  .drop:hover, .drop.over { border-color: var(--accent); background: var(--accent-soft); }
+  .drop strong { display: block; font-size: 17px; margin-bottom: 4px; }
+  .drop span { color: var(--muted); font-size: 14px; }
+  ul.files { list-style: none; padding: 0; margin: 14px 0 0; }
+  ul.files li { display: flex; justify-content: space-between; align-items: center; padding: 7px 4px; border-bottom: 1px solid var(--line); font-size: 14px; }
+  ul.files li button { border: 0; background: none; color: var(--muted); cursor: pointer; font-size: 16px; }
+  .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-top: 16px; }
+  label.opt { display: flex; gap: 8px; align-items: flex-start; color: var(--muted); font-size: 14px; margin-top: 12px; }
+  .btn { border: 0; border-radius: 10px; padding: 10px 18px; font: inherit; font-weight: 600; cursor: pointer; background: var(--accent); color: var(--accent-ink); }
+  .btn:disabled { opacity: .45; cursor: default; }
+  .btn.sec { background: var(--card); color: var(--ink); box-shadow: inset 0 0 0 1px var(--line); font-weight: 500; }
+  .bar { height: 14px; background: #ebe9e4; border-radius: 999px; overflow: hidden; margin: 10px 0 8px; }
+  .bar > div { height: 100%; width: 0; background: var(--accent); transition: width .6s ease; }
+  .meta { display: flex; justify-content: space-between; color: var(--muted); font-size: 14px; gap: 12px; }
+  .warn { background: var(--warn-bg); border: 1px solid var(--warn-line); border-radius: 12px; padding: 14px 16px; white-space: pre-wrap; font-size: 14px; }
+  .docs { display: grid; grid-template-columns: 240px 1fr; gap: 14px; margin-top: 14px; }
+  .doclist button { display: block; width: 100%; text-align: left; border: 0; background: none; padding: 8px 10px; border-radius: 8px; cursor: pointer; font: inherit; font-size: 14px; }
+  .doclist button.on { background: var(--accent-soft); }
+  .doclist small { display: block; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  pre, textarea { font: 13px/1.45 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+  pre.preview { margin: 0; background: #fbfaf8; border: 1px solid var(--line); border-radius: 10px; padding: 12px; height: 420px; overflow: auto; white-space: pre-wrap; }
+  textarea { width: 100%; min-height: 170px; border: 1px solid var(--line); border-radius: 10px; padding: 10px; resize: vertical; background: #fbfaf8; }
+  select { font: inherit; padding: 7px 10px; border-radius: 8px; border: 1px solid var(--line); background: var(--card); }
+  .err { color: var(--err); }
+  .hidden { display: none !important; }
+  h2 { font-size: 17px; margin: 0 0 10px; }
+  .muted { color: var(--muted); font-size: 14px; }
+  @media (max-width: 700px) { .docs { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>Anonimizador</h1>
+    <span id="status" class="pill">Comprobando…</span>
+  </header>
+  <p class="sub">Quita nombres, DNI, NAF, cuentas y direcciones de tus documentos sin que salgan de este ordenador.</p>
+
+  <nav class="tabs">
+    <button class="tab on" data-tab="anon">1. Anonimizar</button>
+    <button class="tab" data-tab="rest">2. Recuperar nombres</button>
+  </nav>
+
+  <!-- ============ ANONIMIZAR ============ -->
+  <section id="tab-anon">
+    <div class="card" id="pick">
+      <div class="drop" id="drop">
+        <strong>Arrastra aquí los documentos del caso</strong>
+        <span>o haz clic para elegirlos · PDF, Excel, Word, fotos, capturas</span>
+        <input id="input" type="file" multiple hidden accept=".pdf,.xlsx,.xlsm,.docx,.txt,.csv,.md,.png,.jpg,.jpeg,.webp,.tif,.tiff,.bmp">
+      </div>
+      <ul class="files" id="files"></ul>
+      <label class="opt"><input type="checkbox" id="rapido">
+        <span>Lectura rápida de escaneos (el doble de rápido, pero <b>no usar si hay letra a mano</b>, como registros de jornada)</span></label>
+      <div class="row">
+        <button class="btn" id="go" disabled>Anonimizar</button>
+        <span class="muted" id="hint">Todos los documentos de un caso juntos: así cada persona tiene la misma etiqueta en todos.</span>
+      </div>
+      <p class="err" id="pickErr"></p>
+    </div>
+
+    <div class="card hidden" id="run">
+      <h2 id="runTitle">Anonimizando…</h2>
+      <div class="bar"><div id="barFill"></div></div>
+      <div class="meta"><span id="msg"></span><span id="eta"></span></div>
+      <p class="muted">Puedes seguir usando el ordenador. Si cierras esta página, el trabajo continúa.</p>
+    </div>
+
+    <div class="hidden" id="done">
+      <div class="warn" id="review"></div>
+      <div class="card" style="margin-top:16px">
+        <div class="row" style="margin-top:0">
+          <button class="btn" id="copyAll">Copiar todo el caso</button>
+          <a class="btn sec" id="zip" href="#">Descargar ZIP</a>
+          <button class="btn sec" id="openDir">Abrir carpeta</button>
+          <button class="btn sec" id="again">Nuevo caso</button>
+          <span class="muted" id="copied"></span>
+        </div>
+        <div class="docs">
+          <div class="doclist" id="doclist"></div>
+          <pre class="preview" id="preview"></pre>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ RECUPERAR ============ -->
+  <section id="tab-rest" class="hidden">
+    <div class="card">
+      <h2>Volver a poner los nombres reales</h2>
+      <p class="muted">Pega la respuesta de Claude o ChatGPT. Las etiquetas como [PERSONA_7] se cambian por los datos reales, usando la tabla privada guardada en este ordenador.</p>
+      <div class="row" style="margin-top:6px">
+        <label class="muted">Caso: <select id="caseSel"></select></label>
+      </div>
+      <p></p>
+      <textarea id="restIn" placeholder="Pega aquí la respuesta con etiquetas…"></textarea>
+      <div class="row"><button class="btn" id="restGo">Recuperar nombres</button><button class="btn sec" id="restCopy">Copiar</button><span class="muted" id="restMsg"></span></div>
+      <p></p>
+      <textarea id="restOut" readonly placeholder="Aquí saldrá el texto con los nombres reales. ¡No lo pegues en ninguna IA!"></textarea>
+    </div>
+  </section>
+</main>
+
+<script>
+const $ = id => document.getElementById(id);
+let files = [], current = localStorage.getItem('caso') || null, poll = null;
+
+// ---------- pestañas
+document.querySelectorAll('.tab').forEach(b => b.onclick = () => {
+  document.querySelectorAll('.tab').forEach(x => x.classList.toggle('on', x === b));
+  $('tab-anon').classList.toggle('hidden', b.dataset.tab !== 'anon');
+  $('tab-rest').classList.toggle('hidden', b.dataset.tab !== 'rest');
+  if (b.dataset.tab === 'rest') loadCases();
+});
+
+// ---------- estado de Ollama y modelos
+async function checkStatus() {
+  try {
+    const s = await (await fetch('/api/estado')).json();
+    const missing = Object.entries(s.modelos).filter(([m, ok]) => !ok && m !== 'glm-ocr').map(([m]) => m);
+    const el = $('status');
+    if (!s.ollama) { el.textContent = 'Ollama no está abierto'; el.className = 'pill bad'; }
+    else if (missing.length) { el.textContent = 'Faltan modelos: ' + missing.join(', '); el.className = 'pill bad'; }
+    else if (!s.gliner) { el.textContent = 'Falta GLiNER'; el.className = 'pill bad'; }
+    else { el.textContent = '● Listo, sin internet'; el.className = 'pill'; }
+  } catch { $('status').textContent = 'Sin conexión con la app'; $('status').className = 'pill bad'; }
+}
+checkStatus(); setInterval(checkStatus, 15000);
+
+// ---------- elegir archivos
+const drop = $('drop'), input = $('input');
+drop.onclick = () => input.click();
+input.onchange = () => { addFiles(input.files); input.value = ''; };
+['dragenter', 'dragover'].forEach(e => drop.addEventListener(e, ev => { ev.preventDefault(); drop.classList.add('over'); }));
+['dragleave', 'drop'].forEach(e => drop.addEventListener(e, ev => { ev.preventDefault(); drop.classList.remove('over'); }));
+drop.addEventListener('drop', ev => addFiles(ev.dataTransfer.files));
+document.addEventListener('dragover', e => e.preventDefault());
+document.addEventListener('drop', e => e.preventDefault());
+
+function addFiles(list) {
+  for (const f of list) if (!files.some(x => x.name === f.name && x.size === f.size)) files.push(f);
+  renderFiles();
+}
+function renderFiles() {
+  $('files').innerHTML = '';
+  files.forEach((f, i) => {
+    const li = document.createElement('li');
+    li.innerHTML = `<span></span><button title="Quitar">✕</button>`;
+    const size = f.size < 1024 * 1024 ? `${Math.max(1, Math.round(f.size / 1024))} KB` : `${(f.size / 1024 / 1024).toFixed(1)} MB`;
+    li.firstChild.textContent = `${f.name}  ·  ${size}`;
+    li.lastChild.onclick = () => { files.splice(i, 1); renderFiles(); };
+    $('files').appendChild(li);
+  });
+  $('go').disabled = !files.length;
+  $('go').textContent = files.length ? `Anonimizar ${files.length} documento${files.length > 1 ? 's' : ''}` : 'Anonimizar';
+}
+
+$('go').onclick = async () => {
+  $('pickErr').textContent = '';
+  const fd = new FormData();
+  files.forEach(f => fd.append('archivos', f, f.name));
+  if ($('rapido').checked) fd.append('ocr_rapido', '1');
+  $('go').disabled = true; $('go').textContent = 'Subiendo…';
+  try {
+    const r = await fetch('/api/casos', { method: 'POST', body: fd });
+    const j = await r.json();
+    if (!r.ok) throw new Error(j.error || 'Error');
+    current = j.id; localStorage.setItem('caso', current);
+    show('run'); track();
+  } catch (e) { $('pickErr').textContent = e.message; renderFiles(); }
+};
+
+// ---------- progreso
+function show(which) {
+  $('pick').classList.toggle('hidden', which !== 'pick');
+  $('run').classList.toggle('hidden', which !== 'run');
+  $('done').classList.toggle('hidden', which !== 'done');
+}
+function fmtEta(s) {
+  if (s == null) return 'calculando tiempo…';
+  if (s < 60) return 'menos de 1 min';
+  return `quedan ~${Math.round(s / 60)} min`;
+}
+function track() {
+  clearInterval(poll);
+  const tick = async () => {
+    let j;
+    try { const r = await fetch('/api/casos/' + current); if (!r.ok) throw 0; j = await r.json(); }
+    catch { clearInterval(poll); localStorage.removeItem('caso'); show('pick'); return; }
+    const pct = Math.round((j.progress || 0) * 100);
+    $('barFill').style.width = pct + '%';
+    $('runTitle').textContent = j.state === 'queued' ? 'En cola: esperando al caso anterior' : `Anonimizando… ${pct}%`;
+    $('msg').textContent = j.message || '';
+    $('eta').textContent = j.state === 'running' ? fmtEta(j.eta) : '';
+    if (j.state === 'done') { clearInterval(poll); showResult(j); }
+    if (j.state === 'error') {
+      clearInterval(poll); localStorage.removeItem('caso'); show('pick');
+      $('pickErr').textContent = 'Ha fallado: ' + j.message; renderFiles();
+    }
+  };
+  tick(); poll = setInterval(tick, 1000);
+}
+
+// ---------- resultado
+async function showResult(j) {
+  show('done');
+  $('review').textContent = j.revisar || 'Revisa el texto antes de enviarlo.';
+  $('zip').href = `/api/casos/${current}/zip`;
+  const list = $('doclist'); list.innerHTML = '';
+  const docs = (j.result && j.result.docs) || [];
+  docs.forEach((d, i) => {
+    const b = document.createElement('button');
+    b.innerHTML = `<b></b><small></small>`;
+    b.querySelector('b').textContent = d.name.replace('.txt', '');
+    b.querySelector('small').textContent = '← ' + d.original;
+    b.onclick = () => preview(d.name, b);
+    list.appendChild(b);
+    if (i === 0) preview(d.name, b);
+  });
+}
+async function preview(name, btn) {
+  document.querySelectorAll('.doclist button').forEach(x => x.classList.toggle('on', x === btn));
+  $('preview').textContent = 'Cargando…';
+  $('preview').textContent = await (await fetch(`/api/casos/${current}/texto/${name}`)).text();
+}
+$('copyAll').onclick = async () => {
+  const t = await (await fetch(`/api/casos/${current}/texto/caso_completo.txt`)).text();
+  await navigator.clipboard.writeText(t);
+  $('copied').textContent = '✓ Copiado. Revísalo antes de pegarlo.';
+  setTimeout(() => $('copied').textContent = '', 4000);
+};
+$('openDir').onclick = () => fetch(`/api/casos/${current}/abrir`, { method: 'POST' });
+$('again').onclick = () => { localStorage.removeItem('caso'); files = []; renderFiles(); show('pick'); };
+
+// ---------- recuperar nombres
+async function loadCases() {
+  const cs = await (await fetch('/api/casos')).json();
+  const sel = $('caseSel'); sel.innerHTML = '';
+  cs.forEach(c => {
+    const o = document.createElement('option'); o.value = c.id;
+    const n = Object.values(c.archivos);
+    o.textContent = `${c.id.slice(0, 16).replace('_', ' ')} · ${n.length} doc: ${n.slice(0, 2).join(', ')}${n.length > 2 ? '…' : ''}`;
+    if (c.id === current) o.selected = true;
+    sel.appendChild(o);
+  });
+  if (!cs.length) sel.innerHTML = '<option value="">Todavía no hay casos</option>';
+}
+$('restGo').onclick = async () => {
+  const id = $('caseSel').value; if (!id) return;
+  const r = await fetch(`/api/casos/${id}/restaurar`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ texto: $('restIn').value }) });
+  $('restOut').value = (await r.json()).texto;
+};
+$('restCopy').onclick = async () => { await navigator.clipboard.writeText($('restOut').value); $('restMsg').textContent = '✓ Copiado'; setTimeout(() => $('restMsg').textContent = '', 3000); };
+
+// ---------- al abrir: retomar el último caso si seguía en marcha
+if (current) { show('run'); track(); } else show('pick');
+</script>
+</body>
+</html>
