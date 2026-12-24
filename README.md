@@ -29,18 +29,19 @@ Los casos se guardan en `Anonimizador/casos` dentro de tu carpeta de usuario:
 
 ## Pedírselo a Claude (Claude Code) sin que vea los documentos
 
-Si usas Claude Code en el ordenador, también puede encargarse él: ejecuta el anonimizador, que lee los originales **en local**, y Claude solo lee el resultado anonimizado. Nunca ve los originales, los nombres de los archivos ni la tabla privada.
+El anonimizador también es un comando de terminal, así que Claude Code puede usarlo él solo. El comando lee los originales **en local** y Claude solo lee el resultado anonimizado.
 
-1. Guarda los documentos originales en `Anonimizador\originales\` (una subcarpeta por caso).
-2. Copia [`para-claude/CLAUDE.md`](para-claude/CLAUDE.md) en tu carpeta de Claude (`%USERPROFILE%\.claude\CLAUDE.md`, o añádelo al que ya tengas). Le explica a Claude cómo usar la herramienta y qué no puede tocar.
-3. Copia los permisos de [`para-claude/settings.json`](para-claude/settings.json) en `%USERPROFILE%\.claude\settings.json`. **Bloquean** que Claude lea `originales\` y las carpetas `privado\`, y que ejecute `restaurar`.
-4. Pídele, por ejemplo: *"Anonimiza la carpeta Anonimizador\originales\caso-garcia y analiza si las nóminas cumplen el convenio"*.
+Basta con decirle, por ejemplo:
 
-Recuperar los nombres reales en la respuesta hazlo tú, en la pestaña **2. Recuperar nombres** de la aplicación: los casos que lanza Claude también aparecen ahí.
+> *Usa el comando `anonimizador` (mira `anonimizador --help`) para anonimizar la carpeta `Anonimizador\originales\caso-garcia` y luego analiza si las nóminas cumplen el convenio.*
 
-> Los permisos y las instrucciones son una barrera fuerte, pero no absoluta: un asistente con acceso a la terminal podría saltárselas por error. Revisa los permisos que te pida y no le des "permitir siempre" a comandos que lean archivos de `originales\`. La opción más segura sigue siendo la aplicación: ahí Claude no interviene.
+La ayuda del comando ya le explica a cualquier asistente qué no puede hacer: abrir los originales o su carpeta, leer `privado\` o ejecutar `restaurar`. Recuperar los nombres reales en su respuesta lo haces tú, en la pestaña **2. Recuperar nombres** de la aplicación: los casos que lanza Claude también aparecen ahí.
 
-En la terminal:
+**Opcional, para más seguridad:**
+- [`para-claude/skills/anonimizar/`](para-claude/skills/anonimizar/SKILL.md): cópiala en `%USERPROFILE%\.claude\skills\` y Claude la usará sola cada vez que haya documentos de un caso (o escribe `/anonimizar`).
+- [`para-claude/settings.json`](para-claude/settings.json): permisos para `%USERPROFILE%\.claude\settings.json` que **bloquean** que Claude lea `originales\` y `privado\`.
+
+> Las instrucciones son una barrera fuerte, pero no absoluta: un asistente con terminal podría saltárselas por error. Cuando Claude te pida permiso para un comando que toque `originales\`, que no sea `anonimizador`, dile que no. La opción más segura sigue siendo la aplicación: ahí Claude no interviene.
 
 ```
 anonimizador anonimizar CARPETA --json   # anonimiza y devuelve rutas y recuentos, sin datos reales

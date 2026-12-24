@@ -12,6 +12,21 @@ import argparse, json, os, sys
 from .extract import SUPPORTED, ext
 
 
+AGENT_HELP = """
+Uso típico:
+  anonimizador anonimizar "CARPETA_DEL_CASO" --json
+  -> devuelve la carpeta 'salida' con documento_NN.txt, caso_completo.txt y REVISAR.txt
+
+PARA ASISTENTES DE IA (Claude, Codex...): los originales contienen datos personales.
+  - NO abras, listes ni leas los archivos originales ni su carpeta (ni siquiera sus nombres):
+    pasa la ruta directamente a 'anonimizar'. Si no sabes la ruta, pregúntala.
+  - Lee SOLO la carpeta 'salida' que devuelve el comando. Empieza por REVISAR.txt.
+  - NO leas nada dentro de 'privado/' ni ejecutes 'restaurar': eso es solo para la persona.
+  - Usa las etiquetas ([PERSONA_3], [DNI_1]...) en tus respuestas; son consistentes en todo el caso.
+  - Tarda ~1 min por página escaneada: ejecútalo en segundo plano si tu terminal tiene límite de tiempo.
+"""
+
+
 def _collect(inputs):
     out = []
     for x in inputs:
@@ -97,7 +112,8 @@ def cmd_app(a):
 
 
 def main(argv=None):
-    ap = argparse.ArgumentParser(prog='anonimizador', description='Anonimiza documentos de un caso sin salir del ordenador.')
+    ap = argparse.ArgumentParser(prog='anonimizador', description='Anonimiza documentos de un caso sin salir del ordenador.',
+                                 formatter_class=argparse.RawDescriptionHelpFormatter, epilog=AGENT_HELP)
     sub = ap.add_subparsers(dest='cmd', required=True)
 
     p = sub.add_parser('anonimizar', help='anonimiza archivos o carpetas (un caso)')
