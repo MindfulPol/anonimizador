@@ -2,17 +2,16 @@
 
 Solo escucha en 127.0.0.1: nada sale del ordenador.
 """
-import io, json, os, secrets, shutil, subprocess, sys, tempfile, threading, time, webbrowser, zipfile
-from datetime import datetime
+import io, json, os, shutil, subprocess, sys, tempfile, threading, time, webbrowser, zipfile
 
 from flask import Flask, abort, jsonify, request, send_file, send_from_directory
 
 from .extract import SUPPORTED, ext, ollama_models, has_model
 from .pipeline import Settings, anonimizar
 from .restore import restore
+from .casos import CASES, new_case_dir, list_cases
 
 HOST, PORT = '127.0.0.1', int(os.environ.get('ANONIMIZADOR_PORT', '8765'))
-CASES = os.environ.get('ANONIMIZADOR_CASOS', os.path.join(os.path.expanduser('~'), 'Anonimizador', 'casos'))
 STATIC = os.path.join(os.path.dirname(__file__), 'static')
 MODELS = {'ocr': 'qwen3.5:9b', 'ocr_rapido': 'glm-ocr', 'llm': 'qwen3.5:4b'}
 
@@ -62,11 +61,7 @@ def estado():
 
 @app.get('/api/casos')
 def listar():
-    if not os.path.isdir(CASES):
-        return jsonify([])
-    ids = sorted((c for c in os.listdir(CASES) if os.path.isfile(os.path.join(CASES, c, 'privado', 'tabla_etiquetas.json'))),
-                 reverse=True)
-    return jsonify([_case_info(c) for c in ids[:50]])
+    return jsonify([_case_info(c) for c in list_cases()[:50]])
 
 
 @app.post('/api/casos')
@@ -77,9 +72,7 @@ def crear():
     bad = [f.filename for f in files if ext(f.filename) not in SUPPORTED]
     if bad:
         return jsonify({'error': 'Formato no soportado: ' + ', '.join(bad)}), 400
-    cid = datetime.now().strftime('%Y-%m-%d_%H%M%S_') + secrets.token_hex(2)
-    out = os.path.join(CASES, cid)
-    os.makedirs(out)
+    cid, out = new_case_dir()
     tmp = tempfile.mkdtemp(prefix='anon_')
     paths, names = [], []
     for i, f in enumerate(files):

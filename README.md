@@ -10,9 +10,15 @@ La misma persona lleva **la misma etiqueta en todos los documentos del caso**, a
 
 Todo funciona en local con modelos gratuitos ([Ollama](https://ollama.com)). Solo hace falta internet la primera vez, para descargarlos.
 
+## Instalación (una sola vez, con internet)
+
+1. Descarga esta carpeta (botón verde **Code → Download ZIP** en GitHub) y descomprímela en un sitio fijo, por ejemplo `Documentos\anonimizador`.
+2. Haz doble clic en **`iniciar.bat`** (Windows) o **`iniciar.command`** (Mac). La primera vez instala Ollama y descarga los modelos (unos 15 GB, puede tardar un buen rato).
+3. En Windows aparece en el escritorio un icono **Anonimizador**. A partir de ahí ya no hace falta internet.
+
 ## Cómo se usa
 
-1. Haz doble clic en **`iniciar.bat`** (Windows) o **`iniciar.command`** (Mac). Se abre el navegador.
+1. Doble clic en el icono **Anonimizador** del escritorio. Se abre en el navegador, pero funciona **sin internet**: es una página que sirve tu propio ordenador. Para cerrarla, cierra la ventanita negra minimizada.
 2. **Arrastra todos los documentos del caso** a la ventana y pulsa **Anonimizar**. Verás una barra de progreso con el tiempo que queda.
 3. **Lee el recuadro amarillo** y revisa el texto. Después pulsa **Copiar todo el caso** y pégalo en la IA.
 4. Cuando la IA responda, ve a **2. Recuperar nombres**, pega la respuesta y te devuelve el texto con los nombres reales. **Ese texto ya no se puede pegar en ninguna IA.**
@@ -20,6 +26,27 @@ Todo funciona en local con modelos gratuitos ([Ollama](https://ollama.com)). Sol
 Los casos se guardan en `Anonimizador/casos` dentro de tu carpeta de usuario:
 - `salida/`: lo anonimizado, lo único que se puede compartir.
 - `privado/`: la tabla de etiquetas y los nombres originales de los archivos. **No compartir nunca.**
+
+## Pedírselo a Claude (Claude Code) sin que vea los documentos
+
+Si usas Claude Code en el ordenador, también puede encargarse él: ejecuta el anonimizador, que lee los originales **en local**, y Claude solo lee el resultado anonimizado. Nunca ve los originales, los nombres de los archivos ni la tabla privada.
+
+1. Guarda los documentos originales en `Anonimizador\originales\` (una subcarpeta por caso).
+2. Copia [`para-claude/CLAUDE.md`](para-claude/CLAUDE.md) en tu carpeta de Claude (`%USERPROFILE%\.claude\CLAUDE.md`, o añádelo al que ya tengas). Le explica a Claude cómo usar la herramienta y qué no puede tocar.
+3. Copia los permisos de [`para-claude/settings.json`](para-claude/settings.json) en `%USERPROFILE%\.claude\settings.json`. **Bloquean** que Claude lea `originales\` y las carpetas `privado\`, y que ejecute `restaurar`.
+4. Pídele, por ejemplo: *"Anonimiza la carpeta Anonimizador\originales\caso-garcia y analiza si las nóminas cumplen el convenio"*.
+
+Recuperar los nombres reales en la respuesta hazlo tú, en la pestaña **2. Recuperar nombres** de la aplicación: los casos que lanza Claude también aparecen ahí.
+
+> Los permisos y las instrucciones son una barrera fuerte, pero no absoluta: un asistente con acceso a la terminal podría saltárselas por error. Revisa los permisos que te pida y no le des "permitir siempre" a comandos que lean archivos de `originales\`. La opción más segura sigue siendo la aplicación: ahí Claude no interviene.
+
+En la terminal:
+
+```
+anonimizador anonimizar CARPETA --json   # anonimiza y devuelve rutas y recuentos, sin datos reales
+anonimizador casos                       # lista los casos
+anonimizador app                         # abre la aplicación
+```
 
 ## Lo que tienes que saber
 
@@ -74,7 +101,7 @@ documento ─► texto (capa PDF / Excel / Word) u OCR con un modelo de visión 
 ```bash
 uv sync --python 3.12 --extra dev
 uv run pytest
-uv run anonimizador CARPETA --salida /tmp/caso1     # línea de comandos
+uv run anonimizador anonimizar CARPETA --json      # línea de comandos
 uv run anonimizador-web                              # la app
 ```
 

@@ -1,0 +1,17 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(anonimizador anonimizar:*)",
+      "Bash(anonimizador casos:*)",
+      "Read(~/Anonimizador/casos/*/salida/**)"
+    ],
+    "deny": [
+      "Read(~/Anonimizador/originales/**)",
+      "Edit(~/Anonimizador/originales/**)",
+      "Read(~/Anonimizador/casos/*/privado/**)",
+      "Edit(~/Anonimizador/casos/*/privado/**)",
+      "Bash(anonimizador restaurar:*)",
+      "Bash(anonimizador app:*)"
+    ]
+  }
+}

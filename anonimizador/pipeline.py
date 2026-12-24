@@ -134,7 +134,7 @@ def _run(paths, out_dir, s, progress, names, p):
         try:
             loaded.append((path, load_pages(path)))
         except Exception as e:
-            res.warnings.append(f'documento_{i + 1:02d}: no se pudo leer ({e}). Revísalo a mano.')
+            res.warnings.append(f'documento_{i + 1:02d}: no se pudo leer ({type(e).__name__}). Revísalo a mano.')
             loaded.append((path, []))
 
     n_ocr = sum(1 for _, pages in loaded for pg in pages if pg.image is not None)
@@ -154,7 +154,7 @@ def _run(paths, out_dir, s, progress, names, p):
                     t = ocr_image(pg.image, s.ocr_model)
                 except Exception as e:
                     t = ''
-                    res.warnings.append(f'documento_{di + 1:02d}, {pg.label}: error al leer la imagen ({e}).')
+                    res.warnings.append(f'documento_{di + 1:02d}, {pg.label}: error al leer la imagen ({type(e).__name__}).')
                 if not t:
                     res.warnings.append(f'documento_{di + 1:02d}, {pg.label}: la lectura salió vacía. '
                                         'Ese contenido NO está en el resultado; revísalo a mano.')

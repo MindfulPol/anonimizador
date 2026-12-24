@@ -30,6 +30,9 @@ if errorlevel 1 (
 
 if not exist ".preparado" (
   echo Preparando modelos, solo la primera vez. Puede tardar un rato...
+  rem Comando "anonimizador" en la terminal, para usarlo también desde Claude Code
+  uv tool install --python 3.12 --editable . --force
+  uv tool update-shell
   uv run --python 3.12 python -m anonimizador.preparar && echo ok> .preparado
 )
 
