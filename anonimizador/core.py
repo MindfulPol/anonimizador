@@ -171,6 +171,36 @@ HONOR = {'DON', 'DONA', 'D', 'DNA', 'DA', 'SR', 'SRA', 'DOÑA', 'NOMBRE', 'TRABA
 LEGAL = r'(?:,?\s*(?:S\.?\s?L\.?\s?U?\.?|S\.?\s?A\.?|S\.?\s?C\.?|SOCIEDAD LIMITADA|SOCIEDAD ANONIMA|UNIPERSONAL|SLU|SL|SA|SC))+\s*$'
 ID_TYPES = {'DNI', 'NIE', 'CIF', 'ID', 'TEL', 'CUENTA', 'EMAIL', 'CP', 'FECHA_NAC'}
 SEP = r'[\s,.\-/]{0,3}'
+MESES = {m: i + 1 for i, m in enumerate(['ENERO', 'FEBRERO', 'MARZO', 'ABRIL', 'MAYO', 'JUNIO', 'JULIO', 'AGOSTO',
+                                         'SEPTIEMBRE', 'OCTUBRE', 'NOVIEMBRE', 'DICIEMBRE'])}
+ROTULOS_DIRECCION = {'DOMICILIO', 'DIRECCION', 'POBLACION', 'LOCALIDAD', 'PROVINCIA', 'MUNICIPIO', 'CODIGO', 'POSTAL', 'CP',
+                     'DOMICILIO', 'SOCIAL', 'FISCAL', 'DEL', 'DE', 'TRABAJADOR', 'EMPRESA', 'CENTRO', 'TRABAJO'}
+_PALABRAS_PERIODO = {'DE', 'DEL', 'AL', 'A', 'Y', 'HASTA', 'DESDE', 'PERIODO', 'FECHA', 'F', 'ALTA', 'BAJA'}
+
+
+def es_fecha(surface):
+    """True si el texto es solo una fecha o un periodo ("01-03-21", "Del 01 de 03 al 31 de 03 de 2024").
+
+    Una fecha suelta no identifica a nadie y hace falta para revisar el documento (la antigüedad o el
+    periodo de una nómina). Las fechas de nacimiento van por su propio tipo, FECHA_NAC, y no pasan por aquí."""
+    toks = re.findall(r'[A-Z]+|\d+', fold(surface))
+    nums = []
+    for t in toks:
+        if t.isdigit(): nums.append(t)
+        elif t in MESES: nums.append(str(MESES[t]))
+        elif t not in _PALABRAS_PERIODO: return False
+    if not nums: return False
+    # Agrupar en fechas día-mes-año; el año puede faltar en la primera de un periodo ("del 01 de 03 al 31 de 03 de 2024").
+    i, fechas = 0, 0
+    while i < len(nums):
+        if i + 1 >= len(nums): return False
+        d, m = nums[i], nums[i + 1]
+        if not (len(d) <= 2 and 1 <= int(d) <= 31 and len(m) <= 2 and 1 <= int(m) <= 12): return False
+        i += 2
+        if i < len(nums) and len(nums[i]) in (2, 4) and (len(nums[i]) == 4 or i + 1 >= len(nums) or int(nums[i]) > 31):
+            i += 1
+        fechas += 1
+    return fechas >= 1 and len(nums) >= 2
 
 class Registry:
     def __init__(self):
@@ -190,6 +220,8 @@ class Registry:
         if typ in ID_TYPES or typ not in ('PERSONA', 'EMPRESA', 'DIRECCION'):
             a = alnum(surface)
             if len(a) < 5 or (typ != 'EMAIL' and not re.search(r'\d', a)):   # IDs must contain digits (emails needn't)
+                return
+            if typ != 'FECHA_NAC' and es_fecha(surface):  # una fecha o un periodo no es un identificador
                 return
             if typ in ('DNI',) and len(a) == 10 and a[0] == '0': a = a[1:]
             if typ in ('NIE',) and a[0] == '0': a = a[1:]
@@ -218,6 +250,8 @@ class Registry:
             return
         if typ == 'EMPRESA':
             if any(p in f for p in PUBLIC) or re.match(r'\s*\d', surface): return
+            an = alnum(surface)
+            if sum(c.isdigit() for c in an) > 0.5 * len(an): return   # mayoría de cifras: una cuenta o un número, no una empresa
             has_legal = bool(re.search(LEGAL, f))
             words = surface.split(); lower = sum(c.islower() for c in surface); letters = sum(c.isalpha() for c in surface)
             if not has_legal and len(words) >= 2 and lower > 0.5 * letters: return   # sentence-case text = activity/description, not a firm
@@ -231,7 +265,7 @@ class Registry:
             return
         if typ == 'DIRECCION':
             toks = re.findall(r'[A-Z0-9]+', f)
-            if len(''.join(toks)) < 6: return
+            if len(''.join(toks)) < 6 or all(t in ROTULOS_DIRECCION for t in toks): return   # un rótulo de casilla, no una dirección
             ph = self._new('DIRECCION', 'D:' + ' '.join(toks))
             self.surfaces[ph].add(surface)
             self.patterns.append((r'(?<![A-Z0-9])' + r'[^A-Z0-9\n]{1,4}'.join(toks) + r'(?![A-Z0-9])', ph, 80 + len(toks)))
@@ -242,16 +276,26 @@ class Registry:
             if src not in seen or seen[src][1] < pri: seen[src] = (ph, pri)
         self.compiled = [(re.compile(src), ph, pri) for src, (ph, pri) in seen.items()]
 
-    def apply(self, text):
-        f = fold(text); spans = []
+    def spans(self, text):
+        """Tramos a sustituir: [(inicio, fin, etiqueta)], sin solapes.
+
+        fold() conserva la longitud, así que las posiciones valen para el texto original: es lo que
+        permite llevar cada sustitución a su sitio en el PDF (copia_pdf.py)."""
+        f = fold(text); found = []
         for rx, ph, pri in self.compiled:
             for m in rx.finditer(f):
                 if m.end() > m.start():
-                    spans.append((m.start(), m.end(), ph, pri))
-        spans.sort(key=lambda x: (x[0], -(x[1] - x[0]), -x[3]))
+                    found.append((m.start(), m.end(), ph, pri))
+        found.sort(key=lambda x: (x[0], -(x[1] - x[0]), -x[3]))
         out, pos = [], 0
-        for s, e, ph, _ in spans:
+        for s, e, ph, _ in found:
             if s < pos: continue
+            out.append((s, e, ph)); pos = e
+        return out
+
+    def apply(self, text):
+        out, pos = [], 0
+        for s, e, ph in self.spans(text):
             out.append(text[pos:s]); out.append(ph); pos = e
         out.append(text[pos:])
         return ''.join(out)

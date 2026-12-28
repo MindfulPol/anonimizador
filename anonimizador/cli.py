@@ -16,6 +16,7 @@ AGENT_HELP = """
 Uso típico:
   anonimizador anonimizar "CARPETA_DEL_CASO" --json
   -> devuelve la carpeta 'salida' con documento_NN.txt, caso_completo.txt y REVISAR.txt
+     (y documento_NN.pdf: copia anonimizada de cada PDF con su formato, para que la persona la revise)
 
 PARA ASISTENTES DE IA (Claude, Codex...): los originales contienen datos personales.
   - NO abras, listes ni leas los archivos originales ni su carpeta (ni siquiera sus nombres):
@@ -62,6 +63,7 @@ def cmd_anonimizar(a):
     salida = os.path.join(out, 'salida')
     info = {'caso': cid, 'salida': salida,
             'documentos': [d.name for d in r.docs],
+            'copias_pdf': [d.copia for d in r.docs if d.copia],
             'todo_junto': os.path.join(salida, 'caso_completo.txt'),
             'revisar': os.path.join(salida, 'REVISAR.txt'),
             'avisos': len(r.warnings), 'etiquetas': r.placeholders, 'segundos': r.seconds}
@@ -71,6 +73,9 @@ def cmd_anonimizar(a):
         print(file=sys.stderr)
         print(f'Caso {cid}: {len(r.docs)} documentos en {r.seconds:.0f} s')
         print(f'Texto anonimizado: {salida}')
+        n_pdf = sum(1 for d in r.docs if d.copia)
+        if n_pdf:
+            print(f'Copias en PDF con el formato original: {n_pdf} (documento_NN.pdf)')
         print('Etiquetas:', ', '.join(f'{k}: {v}' for k, v in sorted(r.placeholders.items())))
         print(f'Avisos para revisar: {len(r.warnings)} (ver REVISAR.txt)')
     return 0

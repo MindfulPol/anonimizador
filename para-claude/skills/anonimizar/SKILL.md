@@ -17,11 +17,11 @@ Los documentos originales contienen datos personales. **Tú nunca los abres.** E
    ```
    Puede tardar varios minutos (≈1 min por página escaneada). Si tu herramienta de terminal tiene límite de tiempo, ejecútalo en segundo plano y espera a que termine. Avisa al usuario de que está en marcha.
 
-3. **Lee el JSON** que devuelve: `salida` (carpeta del resultado), `documentos`, `todo_junto`, `revisar`, `avisos`, `etiquetas`.
+3. **Lee el JSON** que devuelve: `salida` (carpeta del resultado), `documentos`, `copias_pdf`, `todo_junto`, `revisar`, `avisos`, `etiquetas`.
 
 4. **Lee primero `REVISAR.txt`** (`revisar`) y resume los avisos al usuario: páginas que no se pudieron leer, posibles datos sin quitar…
 
-5. **Analiza** leyendo solo archivos de la carpeta `salida`: `caso_completo.txt` para todo junto, o `documento_NN.txt` uno a uno.
+5. **Analiza** leyendo solo archivos de la carpeta `salida`: `caso_completo.txt` para todo junto, o `documento_NN.txt` uno a uno. Los `documento_NN.pdf` son copias anonimizadas con el formato original, pensadas para que la persona revise; para analizar, usa los `.txt`.
 
 6. Al terminar, recuerda al usuario que puede recuperar los nombres reales de tu respuesta en la aplicación Anonimizador (pestaña *2. Recuperar nombres*, caso indicado en `caso`).
 

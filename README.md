@@ -20,11 +20,11 @@ Todo funciona en local con modelos gratuitos ([Ollama](https://ollama.com)). Sol
 
 1. Doble clic en el icono **Anonimizador** del escritorio. Se abre en el navegador, pero funciona **sin internet**: es una página que sirve tu propio ordenador. Para cerrarla, cierra la ventanita negra minimizada.
 2. **Arrastra todos los documentos del caso** a la ventana y pulsa **Anonimizar**. Verás una barra de progreso con el tiempo que queda.
-3. **Lee el recuadro amarillo** y revisa el texto. Después pulsa **Copiar todo el caso** y pégalo en la IA.
+3. **Lee el recuadro amarillo** y revisa el resultado. En los PDF verás primero una **copia con el mismo aspecto que el original**, con cada dato quitado sobre fondo amarillo y su etiqueta: compárala con el original (lo que no esté en amarillo sigue ahí). Después pulsa **Copiar todo el caso** y pégalo en la IA.
 4. Cuando la IA responda, ve a **2. Recuperar nombres**, pega la respuesta y te devuelve el texto con los nombres reales. **Ese texto ya no se puede pegar en ninguna IA.**
 
 Los casos se guardan en `Anonimizador/casos` dentro de tu carpeta de usuario:
-- `salida/`: lo anonimizado, lo único que se puede compartir.
+- `salida/`: lo anonimizado, lo único que se puede compartir: el texto (`documento_NN.txt`) y, de cada PDF, su copia anonimizada (`documento_NN.pdf`).
 - `privado/`: la tabla de etiquetas y los nombres originales de los archivos. **No compartir nunca.**
 
 ## Pedírselo a Claude (Claude Code) sin que vea los documentos
@@ -55,7 +55,8 @@ anonimizador app                         # abre la aplicación
 2. **Quita** nombres, DNI/NIE, NAF, CCC, CIF, IBAN, teléfonos, emails, calles y códigos postales. **No siempre quita** pueblos, nacionalidades ni datos sensibles que no son nombres (violencia de género, asilo, salud…). Junto con un pueblo pequeño y unas fechas pueden identificar a alguien. Esos casos mejor no subirlos a ninguna IA.
 3. Los importes, fechas, horas y conceptos **se mantienen**, que es lo que la IA necesita para analizar.
 4. Los archivos se renombran (`documento_01.txt`…), porque los nombres de archivo a menudo llevan el nombre o el DNI.
-5. **Consúltalo antes con el Delegado de Protección de Datos.** Los datos seudonimizados siguen siendo datos personales según el RGPD, y existe el deber de sigilo.
+5. **Copias en PDF:** el texto original se borra del archivo, no solo se tapa, y cada copia se comprueba antes de guardarla; si queda algún dato, no se guarda y lo dice `REVISAR.txt`. Las **páginas escaneadas** salen en gris con un aviso (su texto anonimizado está en el `.txt`), y los **logos, firmas y sellos** no se tocan. Excel y Word, de momento, solo en texto.
+6. **Consúltalo antes con el Delegado de Protección de Datos.** Los datos seudonimizados siguen siendo datos personales según el RGPD, y existe el deber de sigilo.
 
 ## Tiempos orientativos
 

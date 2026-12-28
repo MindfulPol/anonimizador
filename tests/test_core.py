@@ -72,3 +72,46 @@ def test_non_breaking_spaces_from_pdf_tables():
     t = normalize('NAF\xa049\xa01234567890\xa0\xa0TRABAJADOR')
     reg = build([t])
     assert '1234567890' not in reg.apply(t)
+
+
+def test_iban_tagged_as_company_keeps_the_account_label():
+    # El LLM a veces marca el IBAN como EMPRESA; debe quedar [CUENTA_n], no [EMPRESA_n].
+    reg = build([NOMINA], extra=[('ES91 2100 0418 4502 0005 1332', 'EMPRESA')])
+    out = reg.apply(NOMINA)
+    assert 'ES91' not in out
+    assert 'IBAN [CUENTA_' in out and '[EMPRESA_' not in out
+
+
+def test_dates_and_pay_periods_are_not_ids():
+    t = 'F.ALTA 01-03-21   Periodo: Del 01 de 03 al 31 de 03 de 2024   DNI: 12345678Z'
+    reg = build([t], extra=[('01-03-21', 'ID'), ('Del 01 de 03 al 31 de 03 de 2024', 'ID')])
+    out = reg.apply(t)
+    assert '01-03-21' in out and 'Del 01 de 03 al 31 de 03 de 2024' in out
+    assert '12345678Z' not in out
+
+
+def test_birth_dates_are_still_removed():
+    t = 'F. Nacim.: 15/03/1990'
+    assert '15/03/1990' not in build([t]).apply(t)
+
+
+def test_es_fecha():
+    for s in ['01-03-21', '1 de marzo de 2024', 'Del 01/03/2024 al 31/03/2024']:
+        assert core.es_fecha(s), s
+    for s in ['91 234 56 78', '12345678Z', 'ES91 2100 0418 4502 0005 1332', '28/1234567/89']:
+        assert not core.es_fecha(s), s
+
+
+def test_column_headers_are_not_addresses():
+    t = 'DOMICILIO: CALLE INVENTADA 12   POBLACION: ZAMORA'
+    reg = build([t], extra=[('POBLACION', 'DIRECCION'), ('Domicilio social', 'DIRECCION'), ('CALLE INVENTADA 12', 'DIRECCION')])
+    out = reg.apply(t)
+    assert 'POBLACION' in out and 'DOMICILIO' in out and 'CALLE INVENTADA' not in out
+
+
+def test_values_typed_over_form_lines_are_readable():
+    from anonimizador.extract import quitar_rayas
+    assert quitar_rayas('Salario base ...... __________1__._3_5_3_,__6_0_') == 'Salario base ...... 1.353,60'
+    assert quitar_rayas('__P_L_U_S__ _C_O_N__V_E_N_I__O____') == 'PLUS CONVENIO'
+    for keep in ['____________________', 'juan_perez@correo.es', 'TOTAL 1.234,56', 'ref_2024_final']:
+        assert quitar_rayas(keep) == keep, keep
