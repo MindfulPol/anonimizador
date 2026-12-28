@@ -1,5 +1,5 @@
 """Lectura de documentos: capa de texto del PDF, celdas de Excel, Word, y OCR para escaneos y fotos."""
-import base64, json, os, urllib.request
+import base64, json, os, re, urllib.request
 from dataclasses import dataclass
 
 from .core import OLLAMA_URL
@@ -27,6 +27,15 @@ def ext(path):
     return os.path.splitext(path)[1].lower()
 
 
+_ENTRE_RAYAS = re.compile(r'_*(?:[^\s_]{1,2}_+){2,}[^\s_]{0,2}_*')
+
+
+def quitar_rayas(text):
+    """Valores escritos encima de la raya de un formulario: el PDF los da mezclados con la raya
+    ("____1__._3_5_3_,__6_0_"). Se quita la raya para que quede "1.353,60" y se pueda leer y buscar."""
+    return _ENTRE_RAYAS.sub(lambda m: m.group().replace('_', ''), text)
+
+
 def _png_from_pixmap_source(page, dpi=None):
     import pymupdf
     if dpi:
@@ -46,7 +55,7 @@ def load_pages(path):
         pages = []
         with pymupdf.open(path) as doc:
             for i, pg in enumerate(doc):
-                t = pg.get_text(sort=True)
+                t = quitar_rayas(pg.get_text(sort=True))
                 if len(t.strip()) >= MIN_TEXT_CHARS:
                     pages.append(Page(text=t, label=f'página {i + 1}'))
                 else:

@@ -111,7 +111,10 @@ def ver(cid):
         d = _case_dir(cid)
         job = {'state': 'done', 'progress': 1.0, 'message': 'Terminado'}
         info = _case_info(cid)
-        job['result'] = {'docs': [{'name': k, 'original': v} for k, v in info['archivos'].items()], 'warnings': []}
+        hay = set(os.listdir(os.path.join(d, 'salida'))) if os.path.isdir(os.path.join(d, 'salida')) else set()
+        job['result'] = {'docs': [{'name': k, 'original': v,
+                                   'copia': k[:-4] + '.pdf' if k[:-4] + '.pdf' in hay else None}
+                                  for k, v in info['archivos'].items()], 'warnings': []}
     out = {k: v for k, v in job.items() if k != 'start'}
     if job.get('state') == 'done':
         try:
@@ -129,6 +132,15 @@ def texto(cid, name):
         abort(404)
     with open(os.path.join(d, name), encoding='utf-8') as f:
         return f.read(), 200, {'Content-Type': 'text/plain; charset=utf-8'}
+
+
+@app.get('/api/casos/<cid>/archivo/<name>')
+def archivo(cid, name):
+    """Copias anonimizadas en PDF (solo de la carpeta salida)."""
+    d = os.path.join(_case_dir(cid), 'salida')
+    if not name.endswith('.pdf') or name not in os.listdir(d):
+        abort(404)
+    return send_from_directory(d, name, mimetype='application/pdf')
 
 
 @app.get('/api/casos/<cid>/zip')

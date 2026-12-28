@@ -40,11 +40,21 @@ def leaked(item, out_fold, out_alnum, fuzzy):
     return bool(re.search(r'[\s,.\-/|]+'.join(map(re.escape, toks)), out_fold))
 
 
+def _texto_pdf(path):
+    """Todo el texto de la copia, leído de dos maneras, más sus metadatos."""
+    import pymupdf
+    with pymupdf.open(path) as d:
+        parts = [pg.get_text(sort=True) for pg in d] + [pg.get_text() for pg in d]
+        parts.append(' '.join(str(v) for v in d.metadata.values() if v))
+    return '\n'.join(parts)
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--caso', required=True); ap.add_argument('--gold', required=True)
     ap.add_argument('--fuzzy', action='store_true', help='contar también coincidencias aproximadas (útil con OCR)')
     ap.add_argument('--detalle', action='store_true', help='mostrar qué se escapó (¡datos reales en pantalla!)')
+    ap.add_argument('--copias', action='store_true', help='medir las copias en PDF (documento_NN.pdf) en vez de los .txt')
     a = ap.parse_args()
     gold = json.load(open(a.gold, encoding='utf-8'))
     files = json.load(open(os.path.join(a.caso, 'privado', 'archivos.json'), encoding='utf-8'))
@@ -53,14 +63,22 @@ def main():
         items = gold.get(original)
         if items is None:
             print(f'(sin verdad para {original})'); continue
-        out = open(os.path.join(a.caso, 'salida', name), encoding='utf-8').read()
+        if a.copias:
+            pdf = os.path.join(a.caso, 'salida', name[:-4] + '.pdf')
+            if not original.lower().endswith('.pdf'):
+                continue
+            if not os.path.exists(pdf):
+                print(f'{name[:-4]}.pdf: SIN COPIA (ver REVISAR.txt)'); continue
+            out = _texto_pdf(pdf)
+        else:
+            out = open(os.path.join(a.caso, 'salida', name), encoding='utf-8').read()
         of, oa = fold(out), alnum(out)
         lost = []
         for it in items:
             tot[it['t']] += 1
             if leaked(it, of, oa, a.fuzzy):
                 leak[it['t']] += 1; lost.append(f"{it['t']}:{it['s']}")
-        line = f'{name}: {len(items) - len(lost)}/{len(items)} quitados, importes en salida: {len(AMOUNT.findall(out))}'
+        line = f'{name}: {len(items) - len(lost)}/{len(items)} quitados, importes en salida: {len(AMOUNT.findall(out)) // (2 if a.copias else 1)}'
         print(line + (f'  ESCAPADOS: {lost}' if a.detalle and lost else (f'  escapados: {len(lost)}' if lost else '')))
     print()
     for t in sorted(tot):

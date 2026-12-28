@@ -2,7 +2,7 @@
 import json, os, re, threading, time
 from dataclasses import dataclass, field, asdict
 
-from . import core
+from . import core, copia_pdf
 from .extract import load_pages, ocr_image, ext, SUPPORTED
 
 # Pesos aproximados (segundos en un portátil normal) para que la barra de progreso avance a ritmo real.
@@ -18,6 +18,7 @@ class Settings:
     llm_model: str = 'qwen3.5:4b'
     use_gliner: bool = True
     use_llm: bool = True
+    copia_pdf: bool = True      # además del .txt, una copia del PDF con el mismo aspecto (copia_pdf.py)
 
 
 @dataclass
@@ -27,6 +28,7 @@ class DocResult:
     pages: int
     ocr_pages: int
     chars: int
+    copia: str | None = None   # documento_NN.pdf si se ha creado la copia con el formato original
 
 
 @dataclass
@@ -105,6 +107,7 @@ def anonimizar(paths, out_dir, settings=None, progress=None, names=None):
 
     Escribe en out_dir:
       salida/documento_NN.txt     texto anonimizado de cada archivo
+      salida/documento_NN.pdf     copia de cada PDF con el mismo aspecto, ya anonimizada y comprobada
       salida/caso_completo.txt    todos juntos, para pegar en Claude
       salida/REVISAR.txt          avisos para revisar antes de enviar
       privado/tabla_etiquetas.json  [PERSONA_7] -> nombres reales (¡no compartir!)
@@ -203,6 +206,8 @@ def _run(paths, out_dir, s, progress, names, p):
         res.docs.append(DocResult(original=original, name=name, pages=len(pages),
                                   ocr_pages=sum(1 for pg in pages if pg.image is not None), chars=len(out)))
         res.warnings += [f'{name}: {w}' for w in check_output(out, reg)]
+        if s.copia_pdf and ext(path) == '.pdf' and pages:
+            res.docs[-1].copia = _copia_pdf(path, pages, reg, name, salida, res.warnings)
     with open(os.path.join(salida, 'caso_completo.txt'), 'w', encoding='utf-8') as f:
         f.write('\n\n'.join(combined))
     mapping = {ph: sorted(v) for ph, v in reg.surfaces.items()}
@@ -219,10 +224,29 @@ def _run(paths, out_dir, s, progress, names, p):
     return res
 
 
+def _copia_pdf(path, pages, reg, name, salida, warnings):
+    """Crea documento_NN.pdf. Solo se guarda en salida/ si pasa la comprobación final."""
+    pdf = name[:-4] + '.pdf'
+    try:
+        c = copia_pdf.crear_copia(path, reg, name, {i for i, pg in enumerate(pages) if pg.image is not None})
+    except Exception as e:
+        c = copia_pdf.Copia(motivo=f'error al crearla ({type(e).__name__})')
+    if c.data is None:
+        warnings.append(f'{pdf}: NO se ha creado la copia en PDF ({c.motivo}). El texto anonimizado sí está en {name}.')
+        return None
+    with open(os.path.join(salida, pdf), 'wb') as f:
+        f.write(c.data)
+    warnings.extend(f'{pdf}: {w}' for w in c.avisos)
+    return pdf
+
+
 REVIEW_HEADER = """Revisa el texto antes de enviarlo a cualquier IA externa.
 La herramienta quita nombres, DNI/NIE, NAF, CCC, CIF, cuentas, teléfonos, calles y códigos postales,
 pero NO siempre los pueblos, nacionalidades ni datos sensibles que no son nombres
 (violencia de género, asilo, salud...). Junto con un pueblo pequeño y unas fechas pueden identificar a alguien.
+
+Los PDF tienen además una copia (documento_NN.pdf) con el mismo aspecto que el original: lo que se ha quitado
+sale sobre fondo amarillo con su etiqueta. Compárala con el original: lo que no esté en amarillo sigue ahí.
 
 Avisos automáticos:
 """

@@ -43,6 +43,11 @@
   .doclist button.on { background: var(--accent-soft); }
   .doclist small { display: block; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   pre, textarea { font: 13px/1.45 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+  .viewbar { display: flex; gap: 6px; align-items: center; margin-bottom: 8px; font-size: 14px; }
+  .viewbar button { border: 0; border-radius: 8px; padding: 5px 10px; font: inherit; cursor: pointer; background: none; color: var(--muted); box-shadow: inset 0 0 0 1px var(--line); }
+  .viewbar button.on { background: var(--accent-soft); color: var(--ink); }
+  .viewbar a { margin-left: auto; color: var(--muted); }
+  iframe.preview { width: 100%; height: 560px; border: 1px solid var(--line); border-radius: 10px; background: #fbfaf8; }
   pre.preview { margin: 0; background: #fbfaf8; border: 1px solid var(--line); border-radius: 10px; padding: 12px; height: 420px; overflow: auto; white-space: pre-wrap; }
   textarea { width: 100%; min-height: 170px; border: 1px solid var(--line); border-radius: 10px; padding: 10px; resize: vertical; background: #fbfaf8; }
   select { font: inherit; padding: 7px 10px; border-radius: 8px; border: 1px solid var(--line); background: var(--card); }
@@ -103,7 +108,15 @@
         </div>
         <div class="docs">
           <div class="doclist" id="doclist"></div>
-          <pre class="preview" id="preview"></pre>
+          <div>
+            <div class="viewbar hidden" id="viewbar">
+              <button id="vTxt" class="on">Texto (lo que va a la IA)</button>
+              <button id="vPdf">PDF (formato original)</button>
+              <a id="pdfOpen" href="#" target="_blank">Abrir en otra pestaña</a>
+            </div>
+            <pre class="preview" id="preview"></pre>
+            <iframe class="preview hidden" id="pdfview" title="Copia anonimizada en PDF"></iframe>
+          </div>
         </div>
       </div>
     </div>
@@ -238,16 +251,32 @@ async function showResult(j) {
     b.innerHTML = `<b></b><small></small>`;
     b.querySelector('b').textContent = d.name.replace('.txt', '');
     b.querySelector('small').textContent = '← ' + d.original;
-    b.onclick = () => preview(d.name, b);
+    if (d.copia) b.querySelector('b').textContent += '  · PDF';
+    b.onclick = () => preview(d, b);
     list.appendChild(b);
-    if (i === 0) preview(d.name, b);
+    if (i === 0) preview(d, b);
   });
 }
-async function preview(name, btn) {
+let shown = null, mode = 'pdf';   // con copia en PDF se enseña primero el PDF: es lo que se puede revisar
+async function preview(d, btn) {
+  shown = d;
   document.querySelectorAll('.doclist button').forEach(x => x.classList.toggle('on', x === btn));
+  $('viewbar').classList.toggle('hidden', !d.copia);
+  if (d.copia) $('pdfOpen').href = `/api/casos/${current}/archivo/${d.copia}`;
   $('preview').textContent = 'Cargando…';
-  $('preview').textContent = await (await fetch(`/api/casos/${current}/texto/${name}`)).text();
+  setMode(d.copia ? mode : 'txt', true);
+  $('preview').textContent = await (await fetch(`/api/casos/${current}/texto/${d.name}`)).text();
 }
+function setMode(m, keep) {
+  if (!keep) mode = m;
+  const pdf = m === 'pdf' && shown && shown.copia;
+  $('vTxt').classList.toggle('on', !pdf); $('vPdf').classList.toggle('on', !!pdf);
+  $('preview').classList.toggle('hidden', !!pdf); $('pdfview').classList.toggle('hidden', !pdf);
+  const src = pdf ? `/api/casos/${current}/archivo/${shown.copia}` : 'about:blank';
+  if ($('pdfview').getAttribute('src') !== src) $('pdfview').setAttribute('src', src);
+}
+$('vTxt').onclick = () => setMode('txt');
+$('vPdf').onclick = () => setMode('pdf');
 $('copyAll').onclick = async () => {
   const t = await (await fetch(`/api/casos/${current}/texto/caso_completo.txt`)).text();
   await navigator.clipboard.writeText(t);
