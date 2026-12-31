@@ -1,8 +1,6 @@
 """Volver a poner los datos reales en la respuesta de Claude/ChatGPT, usando la tabla privada del caso."""
 import json, re
 
-_TAG = re.compile(r'\[([A-Z_]+_\d+)\]')
-
 
 def best_surface(surfaces):
     """De todas las formas en que apareció una entidad, la más completa."""
@@ -12,11 +10,11 @@ def best_surface(surfaces):
 
 def restore(text, mapping):
     """mapping: {"[PERSONA_7]": ["PEREZ GARCIA, LUCIA", ...]}. Etiquetas desconocidas se dejan tal cual."""
-    def sub(m):
-        tag = f'[{m.group(1)}]'
-        real = best_surface(mapping.get(tag, []))
-        return real if real else tag
-    return _TAG.sub(sub, text)
+    if not mapping:
+        return text
+    # las más largas primero; valen los dos formatos: [PERSONA_7] y (DNI TRABAJADOR_1)
+    rx = re.compile('|'.join(map(re.escape, sorted(mapping, key=len, reverse=True))))
+    return rx.sub(lambda m: best_surface(mapping[m.group()]) or m.group(), text)
 
 
 def restore_file(text, mapping_path):

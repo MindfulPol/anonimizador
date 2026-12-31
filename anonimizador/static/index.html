@@ -29,6 +29,11 @@
   ul.files { list-style: none; padding: 0; margin: 14px 0 0; }
   ul.files li { display: flex; justify-content: space-between; align-items: center; padding: 7px 4px; border-bottom: 1px solid var(--line); font-size: 14px; }
   ul.files li button { border: 0; background: none; color: var(--muted); cursor: pointer; font-size: 16px; }
+  fieldset.modo { border: 0; padding: 0; margin: 16px 0 0; display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  fieldset.modo legend { padding: 0; margin-bottom: 8px; font-weight: 600; font-size: 14px; }
+  fieldset.modo label { display: flex; gap: 10px; align-items: flex-start; border: 1px solid var(--line); border-radius: 10px; padding: 12px; cursor: pointer; font-size: 14px; }
+  fieldset.modo label:has(input:checked) { border-color: var(--accent); background: var(--accent-soft); }
+  fieldset.modo small { display: block; color: var(--muted); font-size: 13px; }
   .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-top: 16px; }
   label.opt { display: flex; gap: 8px; align-items: flex-start; color: var(--muted); font-size: 14px; margin-top: 12px; }
   .btn { border: 0; border-radius: 10px; padding: 10px 18px; font: inherit; font-weight: 600; cursor: pointer; background: var(--accent); color: var(--accent-ink); }
@@ -55,7 +60,7 @@
   .hidden { display: none !important; }
   h2 { font-size: 17px; margin: 0 0 10px; }
   .muted { color: var(--muted); font-size: 14px; }
-  @media (max-width: 700px) { .docs { grid-template-columns: 1fr; } }
+  @media (max-width: 700px) { .docs, fieldset.modo { grid-template-columns: 1fr; } }
 </style>
 </head>
 <body>
@@ -77,9 +82,16 @@
       <div class="drop" id="drop">
         <strong>Arrastra aquí los documentos del caso</strong>
         <span>o haz clic para elegirlos · PDF, Excel, Word, fotos, capturas</span>
-        <input id="input" type="file" multiple hidden accept=".pdf,.xlsx,.xlsm,.docx,.txt,.csv,.md,.png,.jpg,.jpeg,.webp,.tif,.tiff,.bmp">
+        <input id="input" type="file" multiple hidden accept=".pdf,.xlsx,.xlsm,.docx,.doc,.txt,.csv,.md,.png,.jpg,.jpeg,.webp,.tif,.tiff,.bmp">
       </div>
       <ul class="files" id="files"></ul>
+      <fieldset class="modo">
+        <legend>¿Qué son estos documentos?</legend>
+        <label><input type="radio" name="modo" value="informes" checked>
+          <span><b>Informes y actas de la Inspección</b><small>Word o PDF. Devuelve el mismo documento con etiquetas y una tabla de equivalencias en Excel.</small></span></label>
+        <label><input type="radio" name="modo" value="empresa">
+          <span><b>Documentación de la empresa</b><small>Nóminas, Hacienda, vida laboral, registros de jornada, fotos… Para analizarla con una IA.</small></span></label>
+      </fieldset>
       <label class="opt"><input type="checkbox" id="rapido">
         <span>Lectura rápida de escaneos (el doble de rápido, pero <b>no usar si hay letra a mano</b>, como registros de jornada)</span></label>
       <div class="row">
@@ -102,6 +114,7 @@
         <div class="row" style="margin-top:0">
           <button class="btn" id="copyAll">Copiar todo el caso</button>
           <a class="btn sec" id="zip" href="#">Descargar ZIP</a>
+          <a class="btn sec hidden" id="tabla" href="#" title="Contiene los datos reales: no la compartas">Tabla de equivalencias (privada)</a>
           <button class="btn sec" id="openDir">Abrir carpeta</button>
           <button class="btn sec" id="again">Nuevo caso</button>
           <span class="muted" id="copied"></span>
@@ -126,7 +139,7 @@
   <section id="tab-rest" class="hidden">
     <div class="card">
       <h2>Volver a poner los nombres reales</h2>
-      <p class="muted">Pega la respuesta de Claude o ChatGPT. Las etiquetas como [PERSONA_7] se cambian por los datos reales, usando la tabla privada guardada en este ordenador.</p>
+      <p class="muted">Pega la respuesta de Claude o ChatGPT. Las etiquetas como (TRABAJADOR_1) o [PERSONA_7] se cambian por los datos reales, usando la tabla privada guardada en este ordenador.</p>
       <div class="row" style="margin-top:6px">
         <label class="muted">Caso: <select id="caseSel"></select></label>
       </div>
@@ -197,6 +210,7 @@ $('go').onclick = async () => {
   $('pickErr').textContent = '';
   const fd = new FormData();
   files.forEach(f => fd.append('archivos', f, f.name));
+  fd.append('modo', document.querySelector('input[name=modo]:checked').value);
   if ($('rapido').checked) fd.append('ocr_rapido', '1');
   $('go').disabled = true; $('go').textContent = 'Subiendo…';
   try {
@@ -244,6 +258,8 @@ async function showResult(j) {
   show('done');
   $('review').textContent = j.revisar || 'Revisa el texto antes de enviarlo.';
   $('zip').href = `/api/casos/${current}/zip`;
+  $('tabla').href = `/api/casos/${current}/tabla`;
+  $('tabla').classList.toggle('hidden', !j.tabla);
   const list = $('doclist'); list.innerHTML = '';
   const docs = (j.result && j.result.docs) || [];
   docs.forEach((d, i) => {
@@ -251,25 +267,29 @@ async function showResult(j) {
     b.innerHTML = `<b></b><small></small>`;
     b.querySelector('b').textContent = d.name.replace('.txt', '');
     b.querySelector('small').textContent = '← ' + d.original;
-    if (d.copia) b.querySelector('b').textContent += '  · PDF';
+    if (d.copia) b.querySelector('b').textContent += esPdf(d) ? '  · PDF' : '  · Word';
     b.onclick = () => preview(d, b);
     list.appendChild(b);
     if (i === 0) preview(d, b);
   });
 }
+const esPdf = d => !!d.copia && d.copia.endsWith('.pdf');
 let shown = null, mode = 'pdf';   // con copia en PDF se enseña primero el PDF: es lo que se puede revisar
 async function preview(d, btn) {
   shown = d;
   document.querySelectorAll('.doclist button').forEach(x => x.classList.toggle('on', x === btn));
   $('viewbar').classList.toggle('hidden', !d.copia);
+  $('vPdf').classList.toggle('hidden', !esPdf(d));
+  $('pdfOpen').textContent = esPdf(d) ? 'Abrir en otra pestaña' : 'Descargar el Word anonimizado';
   if (d.copia) $('pdfOpen').href = `/api/casos/${current}/archivo/${d.copia}`;
   $('preview').textContent = 'Cargando…';
-  setMode(d.copia ? mode : 'txt', true);
-  $('preview').textContent = await (await fetch(`/api/casos/${current}/texto/${d.name}`)).text();
+  setMode(esPdf(d) ? mode : 'txt', true);
+  const r = await fetch(`/api/casos/${current}/texto/${d.name}`);
+  $('preview').textContent = r.ok ? await r.text() : 'No se ha entregado el texto de este documento: lee los avisos.';
 }
 function setMode(m, keep) {
   if (!keep) mode = m;
-  const pdf = m === 'pdf' && shown && shown.copia;
+  const pdf = m === 'pdf' && shown && esPdf(shown);
   $('vTxt').classList.toggle('on', !pdf); $('vPdf').classList.toggle('on', !!pdf);
   $('preview').classList.toggle('hidden', !!pdf); $('pdfview').classList.toggle('hidden', !pdf);
   const src = pdf ? `/api/casos/${current}/archivo/${shown.copia}` : 'about:blank';

@@ -49,7 +49,7 @@ def texto_con_posiciones(page):
         if b.get('type') != 0:
             continue
         for ln in b['lines']:
-            chars = [(ch['c'], pymupdf.Rect(ch['bbox']), ch['origin'], sp['size'])
+            chars = [(ch['c'], pymupdf.Rect(ch['bbox']), ch['origin'], sp['size'], (sp['font'], sp['flags'], sp['color']))
                      for sp in ln['spans'] for ch in sp['chars']]
             if chars:
                 (horiz if _direccion(ln) == 0 else otras).append((ln, chars))
@@ -75,11 +75,11 @@ def texto_con_posiciones(page):
                 n = max(1, min(40, int(hueco / (0.5 * max(chars[0][3], 1)))))
                 text.append(' ' * n); info.extend([None] * n)
             prev = None
-            for c, rect, origin, size in chars:
+            for c, rect, origin, size, letra in chars:
                 # entre trozos de una misma línea separados por un hueco, un espacio (si el PDF no lo trae)
                 if prev and c != ' ' and prev[0] != ' ' and _direccion(ln) == 0 and rect.x0 - prev[1].x1 > 0.25 * size:
                     text.append(' '); info.append(None)
-                text.append(c); info.append((id(ln), rect, origin, size, _direccion(ln)))
+                text.append(c); info.append((id(ln), rect, origin, size, _direccion(ln), letra))
                 prev = (c, rect)
     return ''.join(text), info
 
@@ -177,7 +177,7 @@ def crear_copia(path, reg, nombre_txt, paginas_escaneadas=()):
                 for k in range(s, e):
                     if info[k] is None or text[k].isspace():
                         continue
-                    key, rect, origin, size, ang = info[k]
+                    key, rect, origin, size, ang, _ = info[k]
                     g = grupos.setdefault(key, [pymupdf.Rect(rect), origin, size, ang, rect, rect])
                     g[0] |= rect
                     g[5] = rect

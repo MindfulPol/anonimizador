@@ -7,7 +7,7 @@ import io, json, os, shutil, subprocess, sys, tempfile, threading, time, webbrow
 from flask import Flask, abort, jsonify, request, send_file, send_from_directory
 
 from .extract import SUPPORTED, ext, ollama_models, has_model
-from .pipeline import Settings, anonimizar
+from .pipeline import Settings, anonimizar, TABLA_XLSX
 from .restore import restore
 from .casos import CASES, new_case_dir, list_cases
 
@@ -81,6 +81,7 @@ def crear():
         paths.append(p); names.append(os.path.basename(f.filename))
     rapido = request.form.get('ocr_rapido') == '1'
     s = Settings(ocr_model=MODELS['ocr_rapido' if rapido else 'ocr'], llm_model=MODELS['llm'],
+                 modo='empresa' if request.form.get('modo') == 'empresa' else 'informes',
                  use_gliner=True, use_llm=request.form.get('sin_ia') != '1')
     job = {'state': 'queued', 'progress': 0.0, 'message': 'En cola', 'start': None, 'eta': None}
     JOBS[cid] = job
@@ -113,10 +114,11 @@ def ver(cid):
         info = _case_info(cid)
         hay = set(os.listdir(os.path.join(d, 'salida'))) if os.path.isdir(os.path.join(d, 'salida')) else set()
         job['result'] = {'docs': [{'name': k, 'original': v,
-                                   'copia': k[:-4] + '.pdf' if k[:-4] + '.pdf' in hay else None}
-                                  for k, v in info['archivos'].items()], 'warnings': []}
+                                   'copia': next((k[:-4] + e for e in ('.pdf', '.docx') if k[:-4] + e in hay), None)}
+                                  for k, v in info['archivos'].items() if k in hay or k[:-4] + '.pdf' in hay or k[:-4] + '.docx' in hay], 'warnings': []}
     out = {k: v for k, v in job.items() if k != 'start'}
     if job.get('state') == 'done':
+        out['tabla'] = os.path.isfile(os.path.join(CASES, cid, 'privado', TABLA_XLSX))
         try:
             with open(os.path.join(CASES, cid, 'salida', 'REVISAR.txt'), encoding='utf-8') as f:
                 out['revisar'] = f.read()
@@ -136,11 +138,22 @@ def texto(cid, name):
 
 @app.get('/api/casos/<cid>/archivo/<name>')
 def archivo(cid, name):
-    """Copias anonimizadas en PDF (solo de la carpeta salida)."""
+    """Copias anonimizadas en PDF o Word (solo de la carpeta salida)."""
     d = os.path.join(_case_dir(cid), 'salida')
-    if not name.endswith('.pdf') or name not in os.listdir(d):
+    if not name.endswith(('.pdf', '.docx')) or name not in os.listdir(d):
         abort(404)
+    if name.endswith('.docx'):
+        return send_from_directory(d, name, as_attachment=True)
     return send_from_directory(d, name, mimetype='application/pdf')
+
+
+@app.get('/api/casos/<cid>/tabla')
+def tabla_excel(cid):
+    """Tabla de equivalencias: datos REALES. Va aparte del ZIP a propósito."""
+    d = os.path.join(_case_dir(cid), 'privado')
+    if not os.path.isfile(os.path.join(d, TABLA_XLSX)):
+        abort(404)
+    return send_from_directory(d, TABLA_XLSX, as_attachment=True)
 
 
 @app.get('/api/casos/<cid>/zip')
