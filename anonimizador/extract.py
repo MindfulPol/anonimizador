@@ -6,7 +6,7 @@ from .core import OLLAMA_URL
 
 PDF = {'.pdf'}
 EXCEL = {'.xlsx', '.xlsm'}
-WORD = {'.docx'}
+WORD = {'.docx', '.doc'}
 TEXT = {'.txt', '.csv', '.md'}
 IMAGE = {'.png', '.jpg', '.jpeg', '.webp', '.tif', '.tiff', '.bmp'}
 SUPPORTED = PDF | EXCEL | WORD | TEXT | IMAGE
@@ -75,6 +75,9 @@ def load_pages(path):
         return pages
     if e in WORD:
         import docx
+        if e == '.doc':
+            from .word import a_docx
+            path, _ = a_docx(path)
         d = docx.Document(path)
         parts = [p.text for p in d.paragraphs]
         for tb in d.tables:

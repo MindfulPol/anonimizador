@@ -16,10 +16,27 @@ Todo funciona en local con modelos gratuitos ([Ollama](https://ollama.com)). Sol
 2. Haz doble clic en **`iniciar.bat`** (Windows) o **`iniciar.command`** (Mac). La primera vez instala Ollama y descarga los modelos (unos 15 GB, puede tardar un buen rato).
 3. En Windows aparece en el escritorio un icono **Anonimizador**. A partir de ahí ya no hace falta internet.
 
+## Dos usos
+
+| | Informes y actas de la Inspección | Documentación de la empresa |
+|---|---|---|
+| Qué entra | Word (`.docx`, `.doc`) o PDF | Nóminas, Hacienda, vida laboral, registros, fotos… |
+| Qué sale | **El mismo documento**, en Word o PDF, sin membretes, firma, CSV ni logos | Texto para pegar en una IA y copia en PDF con los datos en amarillo |
+| Etiquetas | `(TRABAJADOR_1)`, `(DNI TRABAJADOR_1)`, `(CIF EMPRESA_1)`, `(OS_1)`… | `[PERSONA_1]`, `[DNI_1]`… |
+| Tabla | `TABLA_EQUIVALENCIAS.xlsx`, con una hoja `AVISOS` | `tabla_etiquetas.json` |
+
+En **informes y actas**:
+- Las erratas de un nombre o un DNI se unifican y se avisa. Dos personas con el mismo nombre (padre e hijo) llevan etiquetas distintas; si no se sabe a cuál se refiere, sale `[COMPROBAR: TRABAJADOR_1 O TRABAJADOR_2]`.
+- Las referencias a denuncias, diagnósticos, afiliación sindical y extranjería las busca la IA local. Es la parte menos segura: cada una sale en los avisos para que la revises.
+- Si queda un dato conocido, el documento **no se entrega**, y `REVISAR.txt` dice que el trabajo no está terminado.
+- Un nombre que no haya visto ningún modelo no lo puede echar en falta la comprobación final: **lee siempre el documento**.
+- Los `.doc` antiguos necesitan Word (Windows) o LibreOffice para conservar el formato. En un Mac sin ellos se convierten, pero pueden perder tablas y numeración.
+- La tabla lleva los datos reales. Está en `privado/` y nunca entra en el ZIP.
+
 ## Cómo se usa
 
 1. Doble clic en el icono **Anonimizador** del escritorio. Se abre en el navegador, pero funciona **sin internet**: es una página que sirve tu propio ordenador. Para cerrarla, cierra la ventanita negra minimizada.
-2. **Arrastra todos los documentos del caso** a la ventana y pulsa **Anonimizar**. Verás una barra de progreso con el tiempo que queda.
+2. **Arrastra todos los documentos del caso** a la ventana, elige si son informes o documentación de la empresa y pulsa **Anonimizar**. Verás una barra de progreso con el tiempo que queda.
 3. **Lee el recuadro amarillo** y revisa el resultado. En los PDF verás primero una **copia con el mismo aspecto que el original**, con cada dato quitado sobre fondo amarillo y su etiqueta: compárala con el original (lo que no esté en amarillo sigue ahí). Después pulsa **Copiar todo el caso** y pégalo en la IA.
 4. Cuando la IA responda, ve a **2. Recuperar nombres**, pega la respuesta y te devuelve el texto con los nombres reales. **Ese texto ya no se puede pegar en ninguna IA.**
 
@@ -45,6 +62,7 @@ La ayuda del comando ya le explica a cualquier asistente qué no puede hacer: ab
 
 ```
 anonimizador anonimizar CARPETA --json   # anonimiza y devuelve rutas y recuentos, sin datos reales
+anonimizador anonimizar CARPETA --modo informes --json   # informes y actas, en Word o PDF
 anonimizador casos                       # lista los casos
 anonimizador app                         # abre la aplicación
 ```
@@ -97,6 +115,8 @@ documento ─► texto (capa PDF / Excel / Word) u OCR con un modelo de visión 
 - `anonimizador/core.py`: detectores y `Registry` (etiquetas y sustitución)
 - `anonimizador/extract.py`: lectura de archivos y OCR
 - `anonimizador/pipeline.py`: el proceso completo, con progreso ponderado
+- `anonimizador/informes.py`: reglas de informes y actas (roles, titulares, numeración, borrados, avisos). Los modelos solo enumeran nombres y eligen entre opciones cerradas
+- `anonimizador/word.py`, `informe_pdf.py`, `tabla.py`: escribir el resultado en Word, PDF y Excel
 - `anonimizador/web.py` + `static/index.html`: la app local (Flask, solo escucha en `127.0.0.1`)
 - `tools/evaluate.py`: mide fugas contra un fichero de verdad propio (que **no** se sube al repositorio)
 

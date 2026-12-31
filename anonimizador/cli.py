@@ -23,6 +23,8 @@ PARA ASISTENTES DE IA (Claude, Codex...): los originales contienen datos persona
     pasa la ruta directamente a 'anonimizar'. Si no sabes la ruta, pregúntala.
   - Lee SOLO la carpeta 'salida' que devuelve el comando. Empieza por REVISAR.txt.
   - NO leas nada dentro de 'privado/' ni ejecutes 'restaurar': eso es solo para la persona.
+  - Para informes y actas de la Inspección (Word o PDF) añade --modo informes: devuelve el mismo documento con
+    etiquetas como (TRABAJADOR_1) o (CIF EMPRESA_1). La tabla de equivalencias queda en 'privado/': NO la leas.
   - Usa las etiquetas ([PERSONA_3], [DNI_1]...) en tus respuestas; son consistentes en todo el caso.
   - Tarda ~1 min por página escaneada: ejecútalo en segundo plano si tu terminal tiene límite de tiempo.
 """
@@ -52,7 +54,7 @@ def cmd_anonimizar(a):
         cid, out = os.path.basename(os.path.abspath(a.salida)), a.salida
     else:
         cid, out = new_case_dir()
-    s = Settings(ocr_model=a.ocr, llm_model=a.llm, use_gliner=not a.sin_gliner, use_llm=not a.sin_llm)
+    s = Settings(modo=a.modo, ocr_model=a.ocr, llm_model=a.llm, use_gliner=not a.sin_gliner, use_llm=not a.sin_llm)
 
     def prog(frac, msg):   # los mensajes de progreso no contienen nombres de archivo
         if not a.json:
@@ -63,7 +65,8 @@ def cmd_anonimizar(a):
     salida = os.path.join(out, 'salida')
     info = {'caso': cid, 'salida': salida,
             'documentos': [d.name for d in r.docs],
-            'copias_pdf': [d.copia for d in r.docs if d.copia],
+            'copias_pdf': [d.copia for d in r.docs if d.copia and d.copia.endswith('.pdf')],
+            'copias_word': [d.copia for d in r.docs if d.copia and d.copia.endswith('.docx')],
             'todo_junto': os.path.join(salida, 'caso_completo.txt'),
             'revisar': os.path.join(salida, 'REVISAR.txt'),
             'avisos': len(r.warnings), 'etiquetas': r.placeholders, 'segundos': r.seconds}
@@ -75,7 +78,7 @@ def cmd_anonimizar(a):
         print(f'Texto anonimizado: {salida}')
         n_pdf = sum(1 for d in r.docs if d.copia)
         if n_pdf:
-            print(f'Copias en PDF con el formato original: {n_pdf} (documento_NN.pdf)')
+            print(f'Copias con el formato original: {n_pdf} ({", ".join(d.copia for d in r.docs if d.copia)})')
         print('Etiquetas:', ', '.join(f'{k}: {v}' for k, v in sorted(r.placeholders.items())))
         print(f'Avisos para revisar: {len(r.warnings)} (ver REVISAR.txt)')
     return 0
@@ -124,6 +127,8 @@ def main(argv=None):
     p = sub.add_parser('anonimizar', help='anonimiza archivos o carpetas (un caso)')
     p.add_argument('entradas', nargs='+', help='archivos o carpetas del caso')
     p.add_argument('--salida', '-o', help='carpeta del caso (por defecto, una nueva en ~/Anonimizador/casos)')
+    p.add_argument('--modo', choices=['empresa', 'informes'], default='empresa',
+                   help="'informes': informes y actas de la Inspección, en Word o PDF; 'empresa' (por defecto): nóminas y demás documentación")
     p.add_argument('--json', action='store_true', help='resultado en JSON (para asistentes de IA)')
     p.add_argument('--ocr', default='qwen3.5:9b', help='modelo para leer escaneos (rápido, sin letra a mano: glm-ocr)')
     p.add_argument('--llm', default='qwen3.5:4b', help='modelo para encontrar nombres')
