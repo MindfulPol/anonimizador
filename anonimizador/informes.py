@@ -1394,7 +1394,7 @@ class Caso:
         compartidas = lambda x: len(x.titulares) > 1
         expediente = [x for x in self.datos if x.tipo in ('OS', 'MUNICIPIO') or x.tipo.startswith('ACTA')]
         for x in sorted(expediente, key=lambda x: (x.tipo == 'MUNICIPIO', x.tipo != 'OS', min(x.menciones)[:2])):
-            filas.append(Fila(x.etiqueta, x.equivalencia(), TIPO_DATO[x.tipo], self._titular_expediente(x)))
+            filas.append(Fila(x.etiqueta, x.equivalencia(), TIPO_DATO[x.tipo], self._titular_expediente(x), self._observacion(x)))
         ents = sorted((x for x in self.empresas + self.personas if x.etiqueta),
                       key=lambda x: (x.rol != 'EMPRESA', (list(('EMPRESA',) + ROLES)).index(x.rol), int(x.etiqueta.rsplit('_', 1)[1])))
         orden = ['CIF', 'CCC', 'DNI', 'NIE', 'NAF', 'DIRECCION', 'TELEFONO', 'CORREO']
@@ -1406,16 +1406,61 @@ class Caso:
             suyos = [y for y in self.datos if x in y.titulares and y.etiqueta]
             inspeccionada = x.rol == 'EMPRESA' and any(y.tipo in ('CIF', 'CCC') for y in suyos)
             obs = 'Empresa inspeccionada' if inspeccionada and x.etiqueta == 'EMPRESA_1' else 'Mismo nombre que otra persona' if x.homonimo else ''
+            obs = '; '.join(filter(None, (obs, self._observacion(x))))
             filas.append(Fila(f'({x.etiqueta})', nombre, TIPO_DATO[x.rol], x.etiqueta, obs))
             for y in sorted(suyos, key=lambda y: (orden.index(y.tipo), y.etiqueta)):
                 if id(y) in puestas:
                     continue
                 puestas.add(id(y))
                 tit = ' y '.join(t.etiqueta for t in y.titulares)
-                filas.append(Fila(y.etiqueta, y.equivalencia(), TIPO_DATO[y.tipo], tit, 'mismo domicilio' if compartidas(y) else ''))
+                filas.append(Fila(y.etiqueta, y.equivalencia(), TIPO_DATO[y.tipo], tit, '; '.join(filter(None, ('mismo domicilio' if compartidas(y) else '', self._observacion(y))))))
         self.filas = filas
         # datos sin titular: no tienen etiqueta propia, pero la persona debe poder consultarlos
         self.sueltos = [Fila(SIN_TITULAR, x.equivalencia(), TIPO_DATO[x.tipo], '', self._donde(x.menciones)) for x in self.datos if not x.titulares and x.etiqueta == SIN_TITULAR]
+
+    def _observacion(self, x):
+        """Lo que el texto dice de un dato, con fórmulas fijas y solo con etiquetas. Si no lo dice, vacío."""
+        ctx = []                                                # (antes en la misma frase, antes, después)
+        for d, s, e, *_ in x.menciones:
+            f = re.sub(r'\s', ' ', fold(self.vistos[d]))
+            antes = f[max(0, s - 300):s]
+            # la frase empieza tras un punto y mayúscula: "BAR UNO S.L. las actuaciones" no la corta
+            cortes = [m.end() for m in re.finditer(r'[.;]\s+(?=[' + MAY + r'(])', self.vistos[d][max(0, s - 300):s])]
+            ctx.append((antes[cortes[-1] if cortes else 0:], antes, re.split(r'[.;] ', f[e:e + 200])[0]))
+        hay = lambda rx, k: any(re.search(rx, c[k]) for c in ctx)
+        cerca = lambda tipo, d, s, n: next((o for a, _, o in sorted(self.ocupado[d], key=lambda z: -z[0])
+                                            if isinstance(o, Dato) and o.tipo.startswith(tipo) and 0 <= s - a < n), None)
+        if isinstance(x, Dato):
+            if x.tipo == 'OS' and sum(y.tipo == 'OS' for y in self.datos) > 1:
+                if hay(r'N/REF\W*$|SE (?:LE )?ASIGNA', 0):
+                    return 'Actuación actual'
+                return 'Antecedente' if hay(r'\bANTECEDENTES?\b', 0) else ''
+            if x.tipo.startswith('ACTA'):
+                d, s = min(x.menciones)[:2]
+                os_ = cerca('OS', d, s, 200)
+                return f'Extendida en {os_.etiqueta.strip("()")}' if os_ and re.search(r'\bEXTEND|\bEXTIEND|\bLEVANT', ctx[0][1][-120:]) else ''
+            if x.tipo == 'DIRECCION' and any(t.rol == 'EMPRESA' for t in x.titulares):
+                notas = [n for n, rx in (('Domicilio social', r'DOMICILIO SOCIAL[^,;]{0,40}$'), ('Centro de trabajo', r'CENTROS? DE TRABAJO\b[^;]{0,120}$')) if hay(rx, 0)]
+                if len(notas) == 2 and not hay(r'DOMICILIO SOCIAL Y CENTRO', 0) and len(x.menciones) == 1:
+                    notas = notas[:1]                             # el rótulo más cercano es el suyo
+                unica = sum(y.tipo == 'DIRECCION' and bool(set(y.titulares) & set(x.titulares)) for y in self.datos) == 1
+                if not notas and unica and any(re.search(r'CENTRO DE TRABAJO (?:INDICADO|CITADO|MENCIONADO|REFERIDO|SEÑALADO|SENALADO|ANTERIOR)', re.sub(r'\s+', ' ', fold(t))) for t in self.vistos):
+                    notas = ['Centro de trabajo']
+                return '; '.join(notas)
+            return ''
+        if x.clase == 'EMPRESA':
+            return next((n for n, rx in (('Seguro médico', r'(?:SEGURO|POLIZA) (?:MEDIC[OA]|DE SALUD)(?: (?:DE|CON|CON LA|DE LA))?\W*$'), ('Mutua', r'\bMUTUA\W*$'),
+                                         ('Aseguradora', r'\bASEGURADORA\W*$')) if hay(rx, 0)), '')
+        notas = []
+        for m, f in (('Encargado', 'ENCARGADO'), ('Encargada', 'ENCARGADA'), ('Gerente', 'GERENTE')):
+            if hay(rf'^\W*(?:CON \W*)?(?:\(?DNI\W*\w+\W*)?(?:QUIEN |QUE )?(?:DICE SER|MANIFIESTA SER|ES|COMO)? ?(?:EL |LA )?{f}\b', 2) or hay(rf'\b(?:EL|LA) {f}\W*(?:DON|DONA|D|DNA)?\W*$', 0):
+                notas.append(m)
+        if hay(r'\bATENDID[OA]\b[^,;]{0,40}\bPOR\W*(?:EL |LA )?(?:DON|DONA|D|DNA)?\W*$|\bATIENDE\b[^,;]{0,30}\W(?:DON|DONA|D|DNA)?\W*$', 0):
+            notas.append('Atiende la visita' if not notas else 'atiende la visita')
+        actas = [y for y in self.datos if y.tipo.startswith('ACTA')]
+        if not notas and len(actas) == 1 and ctx and all(re.search(r'\bDICHA (?:ACTUACION|ACTA)\b', c[0]) for c in ctx):
+            return f'Solo consta en {actas[0].etiqueta.strip("()")}'
+        return '; '.join(notas)
 
     def _titular_expediente(self, x):
         if x.tipo == 'MUNICIPIO':

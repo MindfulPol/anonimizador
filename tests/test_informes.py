@@ -183,6 +183,23 @@ def test_papel_que_el_texto_no_dice(monkeypatch):
     assert '(PERSONA_1)' in informes.aplicar(c.textos[0], c.tramos[0])
 
 
+def test_observaciones_de_la_tabla():
+    t = ('N/REF: 49/0000001/25\nSe asigna la Orden de Servicio 49/0000001/25 relativa a BAR UNO S.L. con centro de trabajo en C/ Mayor 5.\n'
+         'La visita es atendida por Luis Ros Mas (DNI: 11111111H), quien dice ser el encargado.\nConstan como antecedentes de BAR UNO S.L. las actuaciones de la OS 49/0000002/22. '
+         'En ella se extendió el Acta de Liquidación 492022008000001.\nLos afectados por dicha actuación fueron Luis Ros Mas y Ana Gil Paz.\n'
+         'El seguro médico SALUD INVENTADA S.A. no se declara.')
+    c, _ = caso(t, personas=['Luis Ros Mas', 'Ana Gil Paz'])
+    o = {f.etiqueta: f.observaciones for f in c.filas}
+    assert o == {'(OS_1)': 'Actuación actual', '(OS_2)': 'Antecedente', '(ACTA LIQUIDACION_1)': 'Extendida en OS_2', '(EMPRESA_1)': o['(EMPRESA_1)'],
+                 '(DIRECCION EMPRESA_1)': 'Centro de trabajo', '(EMPRESA_2)': 'Seguro médico', '(TRABAJADOR_1)': 'Encargado; atiende la visita',
+                 '(DNI TRABAJADOR_1)': '', o and next(k for k in o if o[k].startswith('Solo')): 'Solo consta en ACTA LIQUIDACION_1'}
+
+
+def test_observaciones_vacias_si_el_texto_no_lo_dice():
+    c, _ = caso('El trabajador Luis Ros Mas (DNI 11111111H) vive en C/ Mayor 5. OS 49/0000001/25.', personas=['Luis Ros Mas'])
+    assert not any(f.observaciones for f in c.filas)
+
+
 # ---------------------------------------------------------------- Word
 CUERPO = ['INFORME INTERNO', 'La Subinspectora que suscribe informa:', 'HECHOS COMPROBADOS:']
 W = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"'
