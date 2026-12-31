@@ -315,15 +315,16 @@ _NUM = r'(?:N\s?[ºO°.]{1,2}|NUM(?:ERO)?\.?)?'
 _DNI_ROT = r'(?:(?:D\.?\s?N\.?\s?I\.?|N\.?\s?I\.?\s?E\.?|N\.?\s?I\.?\s?F\.?)(?:\s?/\s?(?:N\.?I\.?[EF]\.?))?\s*' + _NUM + r'\s*[:.]?\s*)'
 RX_DNI = re.compile(r'(?<![A-Z0-9])' + _DNI_ROT + r'?(?P<v>(?<![A-Z0-9,.])(?:[XYZ][ .-]?\d{7}|\d{2}\.?\d{3}\.?\d{3})[ .-]{0,2}[A-Z])(?![A-Z0-9])')
 RX_CIF = re.compile(r'(?<![A-Z0-9])(?P<v>[ABCDEFGHJNPQRSUVW][ -]?\d{2}\.?\d{3}\.?\d{2}[0-9A-J])(?![A-Z0-9])')
-RX_IBAN = re.compile(r'(?:IBAN\s*' + _NUM + r'\s*:?\s*)?(?<![A-Z0-9])(?:ES\d{2}(?:[ -]?\d{4}){5}|\d{4}[ -]\d{4}[ -]\d{2}[ -]\d{10})(?!\d)')
+RX_IBAN = re.compile(r'(?:IBAN\s*' + _NUM + r'\s*:?\s*)?(?<![A-Z0-9])(?:ES\d{2}(?:[\s-]?\d{4}){5}|\d{4}[\s-]\d{4}[\s-]\d{2}[\s-]\d{10})(?!\d)')
 RX_OS = re.compile(r'(?:(?<![A-Z.])(?:OO?\.?\s?SS?\.?)\s*' + _NUM + r'\s*:?\s*)?(?<![\d/])(?P<v>\d{1,2}/\d{7}/\d{2})(?![\d/])')
 RX_LARGO = re.compile(r'(?<![\d.,/A-Z])(?P<v>\d{2}[ /-]?\d{7,8}[ /-]?\d{2})(?![\d/]|[.,]\d)')
 RX_ACTA = re.compile(r'(?<![\d.,/A-Z])(?P<v>[IL]?[ -]?\d{15}|[IL]?\d{2,3}[/-]?20\d{2}[/-]?\d{6,9})(?![\d/])')
 RX_ACTA_ROT = re.compile(r'ACTAS?\s+(?:DE\s+(?P<t>LIQUIDACION|INFRACCION)\s+)?(?:' + _NUM + r')\s*:?\s*(?P<v>[A-Z]{0,2}\d[\d/ -]{4,20}\d)(?![\d/])')
 RX_EMAIL = re.compile(r'[\w.+-]+@[\w-]+(?:\.[\w-]+)+')
 RX_TEL = re.compile(r'(?<![\d.,/])(?:\+34 ?|0034 ?)?[6789]\d{1,2}(?:[ .]?\d{2,3}){2,3}(?![\d/]|[.,]\d)')
+RX_TEL_PARTIDO = re.compile(r'(?<![\d.,/])[6789]\d{1,2}(?:[ .\n]\d{2,3}){2,3}(?![\d/]|[.,]\d)')      # "980 11\n22 33", solo con rótulo
 RX_URL = re.compile(r'(?:HTTPS?://|WWW\.)[^\s)]*[^\s).,;]')
-RX_EXPTE = re.compile(r'(?:N\S{0,3}\s*(?:DE\s+)?)?(?:EXPEDIENTE|EXPTE\.?|REGISTRO (?:DE )?(?:ENTRADA|SALIDA))\s*' + _NUM + r'\s*:?\s*(?=[A-Z0-9/.-]*\d{3})[A-Z0-9][A-Z0-9/.-]*[A-Z0-9]')
+RX_EXPTE = re.compile(r'(?:N\S{0,3}\s*(?:DE\s+)?)?(?:EXPEDIENTE|EXPTE\.?|REGISTRO (?:DE )?(?:ENTRADA|SALIDA))\s*' + _NUM + r'\s*:?\s*(?P<v>(?=[A-Z0-9/.-]*\d{3})[A-Z0-9][A-Z0-9/.-]*[A-Z0-9])')
 _GOB = re.compile(r'@(?:[\w-]+\.)*(?:GOB\.ES|MITES\.\w+|SEG-SOCIAL\.ES|SEPE\.ES|AEAT\.ES|ITSS\.\w+)$')
 
 # ---- domicilios
@@ -372,8 +373,10 @@ def fin_domicilio(t, ini, tope):
         pos = m.end()
         if F not in PARTICULAS:
             fin = pos
-        if pal.endswith('.') and F not in _PIEZA and len(F) > 2 and numero:       # fin de frase
-            break
+        if pal.endswith('.') and F not in _PIEZA and numero:                      # fin de frase: "Calle Luna, 12. Atiende..."
+            sig = re.compile(r'\s+([^\s,;()]+)').match(t, m.end())
+            if len(F) > 2 or sig and sig.group(1)[0].isupper() and fold(sig.group(1)).strip('.:') not in _PIEZA:
+                break
         if pal.endswith(':') and not cp and F not in _PIEZA:
             break
     while fin > ini and t[fin - 1] in ' \n.,;:-–':
@@ -451,7 +454,7 @@ SENSIBLES = [
     ('la enfermedad o el diagnóstico de una persona (puede quedar "incapacidad temporal")',
      re.compile(r'\b(?:DIAGNOSTIC\w+|DEPRESI\w+|ANSIEDAD|CANCER|LUMBALGIA|FRACTURA|TRASTORNO|EMBARAZ\w+|DISCAPACIDAD|PATOLOGIA|VIH|HERNIA|TUMOR|INFARTO)\b'), 'un dato de salud'),
     ('la afiliación sindical de una persona',
-     re.compile(r'\b(?:AFILIAD[OA]S? (?:A|AL) (?!LA SEGURIDAD|REGIMEN)|AFILIACION SINDICAL|CC\.? ?OO\.?|UGT|CSIF|USO\b(?= \())'), 'una afiliación sindical'),
+     re.compile(r'\b(?:AFILIAD[OA]S? (?:A|AL) (?!LA SEGURIDAD|REGIMEN)|AFILIACION SINDICAL|CC\.? ?OO\b|COMISIONES OBRERAS|UGT|UNION GENERAL DE TRABAJADORES|CGT|CSIF|USO\b(?= \())'), 'una afiliación sindical'),
     ('la situación de extranjería de una persona (permisos, nacionalidad, asilo)',
      re.compile(r'\b(?:AUTORIZACION (?:ADMINISTRATIVA )?(?:DE|PARA) (?:RESIDENCIA|TRABAJAR)|PERMISO DE (?:RESIDENCIA|TRABAJO)|TARJETA DE RESIDENCIA|SITUACION (?:IR)?REGULAR|ASILO|PROTECCION INTERNACIONAL|NACIONALIDAD|EXTRANJERIA)\b'), 'una situación de extranjería'),
 ]
@@ -468,8 +471,10 @@ _CONTEXTO_ROL = [   # (rol, patrón antes del nombre, patrón después, peso)
     ('AUTONOMO', r'(?:EMPRESARI[OA](?: INDIVIDUAL| AUTONOM[OA])?|AUTONOM[OA]|TITULAR DEL (?:NEGOCIO|BAR|ESTABLECIMIENTO|RESTAURANTE))\W*(?:DON|DONA|D|DNA)?\W*$', r'^[^.;]{0,45}?(?:EMPRESARI[OA] (?:INDIVIDUAL|AUTONOM)|TRABAJADORA? (?:AUTONOM|POR CUENTA PROPIA)|TITULAR DEL (?:NEGOCIO|BAR|ESTABLECIMIENTO))', 5),
     ('FAMILIAR', r'\b(?:SU|EL|LA) (?:HIJ[OA]|PADRE|MADRE|HERMAN[OA]|ESPOS[OA]|MARIDO|MUJER|CONYUGE|SOBRIN[OA]|PRIM[OA]|CUNAD[OA]|PAREJA)\W*(?:DON|DONA|D|DNA)?\W*$', None, 2),
 ]
+_PALABRA_ROL = {'TESTIGO': r'\bTESTI(?:GO|FIC)', 'ADMINISTRADOR': r'\bADMINISTR', 'REPRESENTANTE': r'\b(?:REPRESENT|APODERAD|PODER)',
+                'ASESORIA': r'\b(?:ASESOR|GESTOR|GRADUAD)'}
 _PARENTESCO = re.compile(r'\b(?:HIJ[OA]|PADRE|MADRE|HERMAN[OA]|ESPOS[OA]|MARIDO|MUJER|SOBRIN[OA]|PRIM[OA]|ABUEL[OA]|NIET[OA]|TI[OA])\W+(?:DON\W+|DONA\W+|D\W+|DNA\W+)?$')
-_NO_EMPRESA = re.compile(r'\b(?:TGSS|INSS|SEPE|AEAT|ITSS|E-?SIL|CASIA|IRPF|IVA|CRA|LGSS|TRLGSS|RGCL|CNAE|RED|SILTRA|SISTEMA|INFORMACION|JEFATURA|LEY|REGLAMENTO|'
+_NO_EMPRESA = re.compile(r'\b(?:CC\.? ?OO\b|COMISIONES OBRERAS|UGT|UNION GENERAL DE TRABAJADORES|CSIF|CGT|SINDICATO|TGSS|INSS|SEPE|AEAT|ITSS|E-?SIL|CASIA|IRPF|IVA|CRA|LGSS|TRLGSS|RGCL|CNAE|RED|SILTRA|SISTEMA|INFORMACION|JEFATURA|LEY|REGLAMENTO|'
                          r'ESTATUTO|CODIGO|MINISTERIO|INSPECCION|SUBINSPECTORA?|SEGURIDAD|SOCIAL|AGENCIA|CAMPANA|BOE|RETRIB\w*|INCENTIVOS|TRABAJADOR(?:ES)?|EMPRESAS?|ESCALA|BASE|DATOS)\b')
 
 
@@ -564,6 +569,7 @@ class Caso:
         self._buscar_domicilios()
         self._titulares()
         self._homonimos()
+        self._parecidos()
         self._roles(llm)
         self._unir_erratas_de_datos()
         self._buscar_lugares()
@@ -589,8 +595,12 @@ class Caso:
                         continue
                     if rx is RX_EXPTE and RX_OS.search(m.group()):
                         continue
+                    if rx is RX_EXPTE:
+                        s, e = m.span('v')
                     if self._libre(d, s, e):
                         self._borrar(d, s, e)
+                        if rx is RX_EMAIL:
+                            self._avisar('', 'Se ha eliminado un correo de la Inspección: comprobar que la frase se entiende', self._donde([(d, s)]))
             # S/REF o N/REF que no sea una orden de servicio: es un número de expediente
             for m in re.finditer(r'\b[SN]/REF\w*\W{1,4}((?=[A-Z0-9/.-]*\d)[A-Z0-9][A-Z0-9/.-]{3,})', f):
                 if not RX_OS.search(m.group(1)) and self._libre(d, m.start(1), m.end(1)):
@@ -663,10 +673,10 @@ class Caso:
             for m in RX_EMAIL.finditer(f):
                 if self._libre(d, *m.span()):
                     self._dato('CORREO', m.group().strip('.'), d, m.start(), m.start() + len(m.group().rstrip('.')))
-            for m in RX_TEL.finditer(f):
+            for m in [*RX_TEL.finditer(f), *RX_TEL_PARTIDO.finditer(f)]:
                 n = re.sub(r'\D', '', m.group())
                 rotulo = re.search(r'(?:TEL|TFNO|TLF|MOVIL|FAX|NUMERO|LLAMA)\w*\W[^\d]{0,25}$', f[max(0, m.start() - 40):m.start()])
-                if len(n) in (9, 11, 13) and self._libre(d, *m.span()) and (rotulo or n[-9] in '679'):
+                if len(n) in (9, 11, 13) and self._libre(d, *m.span()) and (rotulo or n[-9] in '679' and '\n' not in m.group()):
                     if self._es_de_inspeccion(d, m.start()):
                         self._borrar(d, *m.span())
                     else:
@@ -680,7 +690,8 @@ class Caso:
 
     def _es_de_inspeccion(self, d, s):
         """¿El teléfono o la dirección es de la propia Inspección? ("en las oficinas de esta Inspección, sitas en...")"""
-        frase = re.split(r'[.;]\s', fold(self.vistos[d][max(0, s - 160):s]))[-1]
+        ini = max([s - 160, 0] + [b for a, b, o in self.ocupado[d] if isinstance(o, Entidad) and b <= s])
+        frase = re.split(r'[.;:]\s|\n\s*\n', fold(self.vistos[d][ini:s]))[-1]
         pos = [m.end() for m in re.finditer(r'INSPECCION(?: PROVINCIAL)?(?: DE TRABAJO)?|SUB ?INSPECTORA?|FUNCIONARI[OA] ACTUANTE', frase)]
         emp = [m.end() for m in re.finditer(r'EMPRESA|MERCANTIL|CENTRO DE TRABAJO|TRABAJADOR|DOMICILIO SOCIAL|' + LEGAL, frase)]
         return bool(pos) and pos[-1] > max(emp, default=-1) and not re.search(r'VISITA DE INSPECCION[^,]*$', frase)
@@ -735,9 +746,9 @@ class Caso:
             x.nucleos.append(nucleo)
         # "TALLERES EJEMPLO S.L. (en adelante, TALLERES)": siglas y nombre comercial
         for t in self.vistos:
-            for m in re.finditer(r'(?:en adelante|nombre comercial(?: de)?|conocid[ao] como|\bsiglas)\W{1,4}([' + MAY + r'][\w&.-]*(?:[ ][' + MAY + r'][\w&.-]*){0,4})', t):
+            for m in re.finditer(r'(?:en\s+adelante|nombre\s+comercial(?:\s+de)?|conocid[ao]\s+como|\bsiglas)\W{1,4}([' + MAY + r'][\w&.-]*(?:\s[' + MAY + r'][\w&.-]*){0,4})', t):
                 previa = [x for x in self.empresas if any(re.search(self._rx_empresa(k), fold(t[max(0, m.start() - 160):m.start()])) for k in x.nucleos)]
-                nuevo = m.group(1).strip(' .')
+                nuevo = _limpio(m.group(1)).strip(' .')
                 if len(previa) == 1 and len(nuevo) > 2 and not _NO_EMPRESA.search(fold(nuevo)):
                     for y in [y for y in self.empresas if y is not previa[0] and any(self._misma_empresa(nuevo, k) for k in y.nucleos)]:
                         previa[0].nucleos += y.nucleos; self.empresas.remove(y)
@@ -754,6 +765,12 @@ class Caso:
                 x.menciones.append((d, s, e)); x.formas[_limpio(self.textos[d][s:e])] += 1
                 self._ocupar(d, s, e, x)
         self.empresas = [x for x in self.empresas if x.menciones]
+        for x in self.empresas:                               # antes de repartir los datos: un centro de trabajo no es de la gestoría
+            x.rol = 'EMPRESA'
+            ctx = [fold(self.vistos[d][max(0, s - 45):s]) for d, s, _ in x.menciones]
+            if any(re.search(r'\b(?:ASESORIA|GESTORIA|ASESORES|GESTORES|CONSULTORIA)\b', fold(n)) for n in x.formas) or \
+                    any(re.search(r'\b(?:ASESORIA|GESTORIA|DESPACHO)(?: LABORAL| FISCAL| DE LA EMPRESA| EXTERNA)*\W*$', c) for c in ctx):
+                x.rol = 'ASESORIA'
 
     @staticmethod
     def _limpiar_empresa(s):
@@ -848,9 +865,26 @@ class Caso:
                 g.menciones.append((d, s, e)); g.formas[_limpio(self.textos[d][s:e])] += 1
                 self._ocupar(d, s, e, g)
         self._parciales()
+        self._apellido_en_otra_linea()
         for g in self.personas:
             g.menciones.sort()
         self.personas = [g for g in self.personas if g.menciones or g.funcionario]
+
+    def _apellido_en_otra_linea(self):
+        """Tablas de un PDF: "José Pérez   40 horas" y debajo, en la misma celda, "Gil". El resto del nombre se borra."""
+        for d, t in enumerate(self.vistos):
+            ls = [x for x in _lineas(t) if x[2].strip()]
+            for (a0, b0, _), (a, b, ln) in zip(ls, ls[1:]):
+                tk = toks_nombre(ln)
+                if not tk or not re.fullmatch(r"[^\W\d_]+(?:[ '’-]+[^\W\d_]+)*\W*", ln.strip()) or not ln.strip()[0].isupper():
+                    continue
+                for g in self.personas:
+                    for dd, s, e in g.menciones:
+                        falta = set(g.toks()) - set(toks_nombre(self.textos[d][s:e]))
+                        if dd == d and a0 <= s and e <= b0 and set(tk) <= falta:
+                            ini = a + len(ln) - len(ln.lstrip())
+                            if self._libre(d, ini, a + len(ln.rstrip())):
+                                self.borrar[d].append((ini, a + len(ln.rstrip()), ''))
 
     def _parciales(self):
         """Apellidos sueltos ("el Sr. Pérez", "Pérez Gil"): de una sola persona, su etiqueta; de varias, COMPROBAR."""
@@ -977,12 +1011,30 @@ class Caso:
             x.compartido = [z[:2] for z in per(en_frase)[-n:]]
             return u[-n:]
         if re.search(r'CENTROS?(?: DE TRABAJO)?\b|SEDE|SOCIAL|ESTABLECIMIENTO|LOCAL\b|OFICINAS|EMPRESA', re.split(r'TRABAJADORA?', previo)[-1]):
-            z = emp(antes)[-1:] or ([(0, 0, self.empresas[0])] if len(self.empresas) == 1 else [])
+            z = emp(en_frase)[-1:]                            # un centro de trabajo no es de la gestoría que se cita al lado
+            if z and (z[0][2].rol != 'ASESORIA' or x.tipo != 'DIRECCION' or not re.search(r'\bCENTRO|EMPRESA', f[z[0][1]:s])):
+                return [z[0][2]]
+            propias = [o for o in self.empresas if o.rol != 'ASESORIA']
+            z = [z for z in emp(antes) if z[2].rol != 'ASESORIA'][-1:] or ([(0, 0, propias[0])] if len(propias) == 1 else [])
             return [z[0][2]] if z else []
-        z = en_frase[-1:] or [z for z in antes if s - z[1] < 160][-1:]
+        z = en_frase[-1:]                                     # de una frase anterior no se deduce: [DATO SIN TITULAR]
         return [z[0][2]] if z else []
 
     # ---- mismo nombre, personas distintas
+    def _parecidos(self):
+        """Más de una letra distinta y sin un DNI que lo aclare: etiquetas distintas y [COMPROBAR: POSIBLE MISMA PERSONA]."""
+        dni = lambda g: [x for x in self.datos if x.tipo in ('DNI', 'NIE') and g in x.titulares]
+        for i, a in enumerate(self.personas):
+            for b in self.personas[:i]:
+                x, y = a.toks(), b.toks()
+                if len(x) != len(y) or a.dudosa or b.dudosa or dni(a) and dni(b):
+                    continue
+                ds = [_tok_igual(p, q) for p, q in zip(x, y)]
+                if None not in ds and 2 <= sum(ds) <= 3:
+                    dos, uno = sorted((a, b), key=lambda g: min(g.menciones, default=(0, 0)), reverse=True)
+                    dos.dudosa = uno
+                    self._avisar(dos, 'El nombre se parece mucho al de otra persona: posible misma persona', self._donde(dos.menciones))
+
     def _homonimos(self):
         for g in list(self.personas):
             dnis = [x for x in self.datos if x.tipo in ('DNI', 'NIE') and g in x.titulares]
@@ -1062,7 +1114,8 @@ class Caso:
         if dudas and llm:
             op = self._preguntar_roles([max(g.formas, key=len) for g in dudas], llm)
             for g in dudas:
-                g.rol = op.get(max(g.formas, key=len), '')
+                rol = op.get(max(g.formas, key=len), '')
+                g.rol = rol if rol not in _PALABRA_ROL or self._consta(g, _PALABRA_ROL[rol]) else ''
         # "ambos trabajan para...": el papel del plural vale para todos los de la frase
         for d, t in enumerate(self.vistos):
             for m in re.finditer(r'\b(?:TRABAJAN|PRESTAN (?:SUS )?SERVICIOS|FIGURAN (?:DADOS DE|EN|DE) ALTA|SON TRABAJADORES)\b', fold(t)):
@@ -1083,12 +1136,6 @@ class Caso:
                 g.rol = 'PERSONA'
                 if not g.funcionario:
                     self._avisar(g, 'No consta el papel de esta persona', self._donde(g.menciones))
-        for x in self.empresas:
-            x.rol = 'EMPRESA'
-            ctx = [fold(self.vistos[d][max(0, s - 45):s]) for d, s, _ in x.menciones]
-            if any(re.search(r'\b(?:ASESORIA|GESTORIA|ASESORES|GESTORES|CONSULTORIA)\b', fold(n)) for n in x.formas) or \
-                    any(re.search(r'\b(?:ASESORIA|GESTORIA|DESPACHO)(?: LABORAL| FISCAL| DE LA EMPRESA| EXTERNA)*\W*$', c) for c in ctx):
-                x.rol = 'ASESORIA'
         for g in self.personas:
             if g.funcionario:
                 for d, s, e in g.menciones:
@@ -1101,6 +1148,14 @@ class Caso:
                 self.ocupado[d] = [z for z in self.ocupado[d] if z[:2] != (s, e)]
                 self._borrar(d, s, e)
             self.datos.remove(x)
+
+    def _consta(self, g, rx):
+        """¿Alguna frase donde sale la persona dice ese papel?"""
+        for d, s, e in g.menciones:
+            f = fold(self.vistos[d])
+            if re.search(rx, re.split(r'[.;]\s', f[max(0, s - 200):s])[-1] + ' ' + re.split(r'[.;]\s', f[e:e + 200])[0]):
+                return True
+        return False
 
     def _sin_nombres(self, d, s, e):
         t = list(fold(self.vistos[d][s:e]))
@@ -1208,6 +1263,10 @@ class Caso:
                             s, e = a + k.start(), a + k.end()
                             # nunca se lleva por delante un nombre o un dato: solo se borra el texto de alrededor
                             if not solapa(s, e, self.ocupado[d]) and s <= m.start() < e:
+                                # "está afiliada a X y se encuentra...": sobra también la "y"
+                                y = re.match(r'\s+Y\s+(?=(?:SE|ESTA|ES|HA|FUE|TIENE|FIGURA|CONSTA)\b)', f[e:])
+                                if y and re.match(r'(?:ESTA|ES|FIGURA|CONSTA|TIENE|HA)\b', f[s:e]):
+                                    e += y.end() - 1
                                 self._borrar(d, s, e); hechas.append((s, e)); hecho = True
                     if hecho:
                         self._avisar('', f'Se ha eliminado {nombre}: comprobar que la frase se entiende', self._donde([(d, m.start())]))
@@ -1335,7 +1394,7 @@ class Caso:
         compartidas = lambda x: len(x.titulares) > 1
         expediente = [x for x in self.datos if x.tipo in ('OS', 'MUNICIPIO') or x.tipo.startswith('ACTA')]
         for x in sorted(expediente, key=lambda x: (x.tipo == 'MUNICIPIO', x.tipo != 'OS', min(x.menciones)[:2])):
-            filas.append(Fila(x.etiqueta, x.equivalencia(), TIPO_DATO[x.tipo], self._titular_expediente(x)))
+            filas.append(Fila(x.etiqueta, x.equivalencia(), TIPO_DATO[x.tipo], self._titular_expediente(x), self._observacion(x)))
         ents = sorted((x for x in self.empresas + self.personas if x.etiqueta),
                       key=lambda x: (x.rol != 'EMPRESA', (list(('EMPRESA',) + ROLES)).index(x.rol), int(x.etiqueta.rsplit('_', 1)[1])))
         orden = ['CIF', 'CCC', 'DNI', 'NIE', 'NAF', 'DIRECCION', 'TELEFONO', 'CORREO']
@@ -1347,16 +1406,61 @@ class Caso:
             suyos = [y for y in self.datos if x in y.titulares and y.etiqueta]
             inspeccionada = x.rol == 'EMPRESA' and any(y.tipo in ('CIF', 'CCC') for y in suyos)
             obs = 'Empresa inspeccionada' if inspeccionada and x.etiqueta == 'EMPRESA_1' else 'Mismo nombre que otra persona' if x.homonimo else ''
+            obs = '; '.join(filter(None, (obs, self._observacion(x))))
             filas.append(Fila(f'({x.etiqueta})', nombre, TIPO_DATO[x.rol], x.etiqueta, obs))
             for y in sorted(suyos, key=lambda y: (orden.index(y.tipo), y.etiqueta)):
                 if id(y) in puestas:
                     continue
                 puestas.add(id(y))
                 tit = ' y '.join(t.etiqueta for t in y.titulares)
-                filas.append(Fila(y.etiqueta, y.equivalencia(), TIPO_DATO[y.tipo], tit, 'mismo domicilio' if compartidas(y) else ''))
+                filas.append(Fila(y.etiqueta, y.equivalencia(), TIPO_DATO[y.tipo], tit, '; '.join(filter(None, ('mismo domicilio' if compartidas(y) else '', self._observacion(y))))))
         self.filas = filas
         # datos sin titular: no tienen etiqueta propia, pero la persona debe poder consultarlos
         self.sueltos = [Fila(SIN_TITULAR, x.equivalencia(), TIPO_DATO[x.tipo], '', self._donde(x.menciones)) for x in self.datos if not x.titulares and x.etiqueta == SIN_TITULAR]
+
+    def _observacion(self, x):
+        """Lo que el texto dice de un dato, con fórmulas fijas y solo con etiquetas. Si no lo dice, vacío."""
+        ctx = []                                                # (antes en la misma frase, antes, después)
+        for d, s, e, *_ in x.menciones:
+            f = re.sub(r'\s', ' ', fold(self.vistos[d]))
+            antes = f[max(0, s - 300):s]
+            # la frase empieza tras un punto y mayúscula: "BAR UNO S.L. las actuaciones" no la corta
+            cortes = [m.end() for m in re.finditer(r'[.;]\s+(?=[' + MAY + r'(])', self.vistos[d][max(0, s - 300):s])]
+            ctx.append((antes[cortes[-1] if cortes else 0:], antes, re.split(r'[.;] ', f[e:e + 200])[0]))
+        hay = lambda rx, k: any(re.search(rx, c[k]) for c in ctx)
+        cerca = lambda tipo, d, s, n: next((o for a, _, o in sorted(self.ocupado[d], key=lambda z: -z[0])
+                                            if isinstance(o, Dato) and o.tipo.startswith(tipo) and 0 <= s - a < n), None)
+        if isinstance(x, Dato):
+            if x.tipo == 'OS' and sum(y.tipo == 'OS' for y in self.datos) > 1:
+                if hay(r'N/REF\W*$|SE (?:LE )?ASIGNA', 0):
+                    return 'Actuación actual'
+                return 'Antecedente' if hay(r'\bANTECEDENTES?\b', 0) else ''
+            if x.tipo.startswith('ACTA'):
+                d, s = min(x.menciones)[:2]
+                os_ = cerca('OS', d, s, 200)
+                return f'Extendida en {os_.etiqueta.strip("()")}' if os_ and re.search(r'\bEXTEND|\bEXTIEND|\bLEVANT', ctx[0][1][-120:]) else ''
+            if x.tipo == 'DIRECCION' and any(t.rol == 'EMPRESA' for t in x.titulares):
+                notas = [n for n, rx in (('Domicilio social', r'DOMICILIO SOCIAL[^,;]{0,40}$'), ('Centro de trabajo', r'CENTROS? DE TRABAJO\b[^;]{0,120}$')) if hay(rx, 0)]
+                if len(notas) == 2 and not hay(r'DOMICILIO SOCIAL Y CENTRO', 0) and len(x.menciones) == 1:
+                    notas = notas[:1]                             # el rótulo más cercano es el suyo
+                unica = sum(y.tipo == 'DIRECCION' and bool(set(y.titulares) & set(x.titulares)) for y in self.datos) == 1
+                if not notas and unica and any(re.search(r'CENTRO DE TRABAJO (?:INDICADO|CITADO|MENCIONADO|REFERIDO|SEÑALADO|SENALADO|ANTERIOR)', re.sub(r'\s+', ' ', fold(t))) for t in self.vistos):
+                    notas = ['Centro de trabajo']
+                return '; '.join(notas)
+            return ''
+        if x.clase == 'EMPRESA':
+            return next((n for n, rx in (('Seguro médico', r'(?:SEGURO|POLIZA) (?:MEDIC[OA]|DE SALUD)(?: (?:DE|CON|CON LA|DE LA))?\W*$'), ('Mutua', r'\bMUTUA\W*$'),
+                                         ('Aseguradora', r'\bASEGURADORA\W*$')) if hay(rx, 0)), '')
+        notas = []
+        for m, f in (('Encargado', 'ENCARGADO'), ('Encargada', 'ENCARGADA'), ('Gerente', 'GERENTE')):
+            if hay(rf'^\W*(?:CON \W*)?(?:\(?DNI\W*\w+\W*)?(?:QUIEN |QUE )?(?:DICE SER|MANIFIESTA SER|ES|COMO)? ?(?:EL |LA )?{f}\b', 2) or hay(rf'\b(?:EL|LA) {f}\W*(?:DON|DONA|D|DNA)?\W*$', 0):
+                notas.append(m)
+        if hay(r'\bATENDID[OA]\b[^,;]{0,40}\bPOR\W*(?:EL |LA )?(?:DON|DONA|D|DNA)?\W*$|\bATIENDE\b[^,;]{0,30}\W(?:DON|DONA|D|DNA)?\W*$', 0):
+            notas.append('Atiende la visita' if not notas else 'atiende la visita')
+        actas = [y for y in self.datos if y.tipo.startswith('ACTA')]
+        if not notas and len(actas) == 1 and ctx and all(re.search(r'\bDICHA (?:ACTUACION|ACTA)\b', c[0]) for c in ctx):
+            return f'Solo consta en {actas[0].etiqueta.strip("()")}'
+        return '; '.join(notas)
 
     def _titular_expediente(self, x):
         if x.tipo == 'MUNICIPIO':
@@ -1403,6 +1507,10 @@ class Caso:
             sig = re.match(r'[\s.:]*(?:(?:de|del|la|las|los|el)\s+)*([' + MAY + r'])[^\n;()]{2,45}?\d', texto[m.end():])
             if sig:
                 dudas.append('puede quedar un domicilio')
+        conocidos = {w for x in self.personas for w in x.toks() if len(w) >= 3}
+        for ln in texto.split('\n'):
+            if ln.strip()[:1].isupper() and (tk := toks_nombre(ln)) and not re.search(r'[\d(\[]', ln) and set(tk) <= conocidos:
+                dudas.append('puede quedar un apellido suelto')
         if RX_TEL.search(f):
             dudas.append('puede quedar un teléfono')
         etiquetas = {x.etiqueta for x in self.empresas + self.personas}
