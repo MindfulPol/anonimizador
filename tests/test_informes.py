@@ -125,6 +125,64 @@ def test_reconoce_un_informe():
     assert not informes.es_informe('NÓMINA marzo\nEmpresa: X S.L.\nSeguridad Social 30,00\nTotal devengado 1.200,00')
 
 
+# ---- fallos vistos al pasar un informe inventado por la aplicación con los modelos de verdad
+def test_domicilio_de_trabajadores_tras_la_cabecera_no_se_borra():
+    t = ('La Subinspectora que suscribe informa:\nHECHOS COMPROBADOS:\nJosé Pérez Gil (DNI: 00000000T) y su hijo José Pérez Gil, ambos con domicilio en '
+         'C/ Mayor 5, Villainventada, trabajan para Bar Ejemplo, S.L.')
+    _, (out,) = caso(t, personas=['José Pérez Gil'], lugares=['Villainventada'])
+    assert 'ambos con domicilio en (DIRECCION TRABAJADOR_1_Y_2), trabajan' in out
+
+
+def test_domicilio_al_final_de_un_parrafo_no_se_come_el_siguiente():
+    _, (out,) = caso('La empresa BAR UNO S.L. tiene su centro de trabajo en Calle Luna, 12.\nAtiende la visita el encargado.')
+    assert out == 'La empresa (EMPRESA_1) tiene su centro de trabajo en (DIRECCION EMPRESA_1).\nAtiende la visita el encargado.'
+
+
+def test_centro_de_trabajo_y_gestoria_en_el_mismo_parrafo():
+    t = ('La empresa BAR UNO S.L. tiene centro de trabajo en C/ Mayor 5. La gestoría de la empresa, Asesores Dos S.L.P., escribe desde '
+         'laboral@asesoresdos.es. El centro de trabajo de Calle Mayor, 5 estaba cerrado.')
+    _, (out,) = caso(t)
+    assert out.count('(DIRECCION EMPRESA_1)') == 2 and '(CORREO ASESORIA_1)' in out
+
+
+def test_datos_partidos_entre_dos_lineas():
+    t = 'La empresa BAR UNO S.L. (en adelante, LA\nPARRILLA), con CIF B12345674, paga en la cuenta ES91 2100 0418\n4502 0005 1332. LA PARRILLA abre.'
+    c, (out,) = caso(t)
+    assert out == 'La empresa (EMPRESA_1) (en adelante, (EMPRESA_1)), con CIF (CIF EMPRESA_1), paga en la cuenta. (EMPRESA_1) abre.'
+    assert any('bancaria' in x for x in c.restos('cuenta ES91 2100 0418\n4502 0005 1332')[0])
+
+
+def test_apellido_en_otra_linea_de_la_celda():
+    t = 'El trabajador José Pérez Gil cobra.\nJosé Pérez   40 horas   15/01/2024\nGil\nLucía   20 horas'
+    c, (out,) = caso(t, personas=['José Pérez Gil'])
+    assert 'Gil' not in out and '(TRABAJADOR_1)   40 horas' in out
+    assert c.restos('(TRABAJADOR_1)   40 horas\nGil')[1]
+
+
+def test_sindicato_no_es_empresa(monkeypatch):
+    monkeypatch.setattr(informes, '_preguntar', lambda m, p, **k: {'borrar': ['está afiliada a CCOO']} if 'afiliación' in p else {})
+    c = informes.Caso(['La trabajadora Ana Gil Paz está afiliada a CCOO y se encuentra de baja.'])
+    c.candidatos['PERSONA'].add('Ana Gil Paz'); c.candidatos['EMPRESA'].add('CCOO'); c.resolver('x')
+    assert informes.aplicar(c.textos[0], c.tramos[0]) == 'La trabajadora (TRABAJADOR_1) se encuentra de baja.' and not c.empresas
+
+
+def test_expediente_y_registro_conservan_la_palabra():
+    _, (out,) = caso('Consta el registro de entrada 2025000123456 y el expediente 1234/2025.')
+    assert out == 'Consta el registro de entrada y el expediente.'
+
+
+def test_posible_misma_persona_y_dato_sin_titular():
+    t = ('El trabajador Tomás Herrero Blasco cobra. El trabajador Tomas Herreros Blascos figura de alta. Se facilita el teléfono 611 22 33 44.')
+    _, (out,) = caso(t, personas=['Tomás Herrero Blasco', 'Tomas Herreros Blascos'])
+    assert '(TRABAJADOR_1) cobra' in out and '(TRABAJADOR_2) [COMPROBAR: POSIBLE MISMA PERSONA] figura' in out and 'teléfono [DATO SIN TITULAR]' in out
+
+
+def test_papel_que_el_texto_no_dice(monkeypatch):
+    monkeypatch.setattr(informes, '_preguntar', lambda *a, **k: {'respuestas': [{'n': 1, 'opcion': 'TESTIGO'}]})
+    c = informes.Caso(['Declara un testigo. Se entrevista a Pablo Marcos Rivas.']); c.candidatos['PERSONA'].add('Pablo Marcos Rivas'); c.resolver('x')
+    assert '(PERSONA_1)' in informes.aplicar(c.textos[0], c.tramos[0])
+
+
 # ---------------------------------------------------------------- Word
 CUERPO = ['INFORME INTERNO', 'La Subinspectora que suscribe informa:', 'HECHOS COMPROBADOS:']
 W = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"'
